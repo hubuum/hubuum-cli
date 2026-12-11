@@ -12,7 +12,7 @@ use crate::tokenizer::CommandTokenizer;
 pub(crate) fn register_commands(builder: &mut CommandCatalogBuilder) {
     builder.add_command(&["admin","auth"],catalog_command("show",AuthenticationShow::default(),CommandDocs{
         about:Some("Inspect effective authentication providers, revisions, locks and replica application status"),
-        long_about:Some("Reports credential presence only; stored credentials and aliases are never displayed. Local recovery remains available. Register each browser provider's callback path at the deployment's exact public browser origin."),
+        long_about:Some("Reports credential presence only; stored credentials and aliases are never displayed. OAuth profile header values are displayed as configuration and must not contain secrets. Local recovery remains available. Register each browser provider's callback path at the deployment's exact public browser origin."),
         ..Default::default()
     }));
     builder.add_command(&["admin","auth"],catalog_command("configure",AuthenticationConfigure::default(),CommandDocs{

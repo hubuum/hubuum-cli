@@ -40,6 +40,11 @@
 - Update Rust dependencies, GitHub Actions, the builder image, and the disposable
   PostgreSQL integration fixture.
 
+### Fixed
+
+- Preserve LDAP freshness settings and OAuth profile headers in authentication
+  provider inspection, so complete candidate updates can retain existing values.
+
 <!-- markdownlint-disable-next-line MD033 -->
 <span id="v0-0-23"></span>
 

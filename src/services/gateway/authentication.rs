@@ -261,7 +261,7 @@ impl HubuumGateway {
         })?;
         let providers = state.providers().iter().map(|provider| {
             let definition = provider.runtime_definition.as_ref().map(|definition| definition.iter().filter(|(key,_)| matches!(key.as_str(),
-                "scope"|"url"|"bind_dn"|"user_base_dn"|"user_filter"|"subject_attribute"|"group_attributes"|"group_rules"|"issuer"|"client_id"|"client_authentication"|"scopes"|"signing_algorithms"|"retain_refresh_tokens"|"membership"|"admission"|"delegated_bearer"|"profile"|"authorization_endpoint"|"token_endpoint"|"profile_endpoint"|"subject_pointer"|"subject_type"|"name_pointer"
+                "scope"|"url"|"bind_dn"|"user_base_dn"|"user_filter"|"subject_attribute"|"group_attributes"|"group_rules"|"refresh_ttl_seconds"|"max_stale_seconds"|"issuer"|"client_id"|"client_authentication"|"scopes"|"signing_algorithms"|"retain_refresh_tokens"|"membership"|"admission"|"delegated_bearer"|"profile"|"authorization_endpoint"|"token_endpoint"|"profile_endpoint"|"subject_pointer"|"subject_type"|"name_pointer"|"profile_headers"
             )).map(|(key,value)|(key.clone(),value.clone())).collect::<Map<_,_>>());
             json!({"provider_id":provider.provider_id,"name":provider.name,"kind":provider.kind,"source":provider.source,"enabled":provider.enabled,
                 "definition_mutable":provider.definition_mutable,"credential_configured":provider.credential_configured,"available":provider.available,"definition":definition,
@@ -409,6 +409,81 @@ mod tests {
             }
         };
         json!({"group":"authentication","expected_revision":7,"providers":[{"name":"employees","kind":kind,"enabled":enabled,"configuration":configuration}]})
+    }
+
+    #[test]
+    fn inspection_preserves_provider_settings_without_exposing_credentials() {
+        let transport = MockTransport::default();
+        let mut ldap = input("ldap", false)["providers"][0]["configuration"].clone();
+        ldap["refresh_ttl_seconds"] = json!(5);
+        ldap["max_stale_seconds"] = json!(15);
+        ldap["bind_password_ref"] = json!("private-alias");
+        let mut oauth = input("oauth", false)["providers"][0]["configuration"].clone();
+        oauth["profile_headers"] = json!({"x-profile-version": "2"});
+        oauth["protected_credential"] = json!("private-envelope");
+        transport.push_response(
+            TransportResponse::json(
+                StatusCode::OK,
+                &json!({
+                    "group":"authentication", "source":"runtime", "revision":7,
+                    "changed_at":null, "changed_by":null, "mutable":true,
+                    "restart_required":false, "takes_effect":"next_request",
+                    "replica":{"status":"current", "reconcile_interval_seconds":5,
+                        "applied_at":null, "last_refresh_attempt_at":null, "last_refresh_failure_at":null},
+                    "effective":{"providers":[
+                        {"provider_id":null, "name":"directory", "kind":"ldap", "source":"runtime",
+                            "enabled":false, "definition_mutable":true, "runtime_definition":ldap,
+                            "credential_configured":true, "available":true},
+                        {"provider_id":null, "name":"browser", "kind":"oauth", "source":"runtime",
+                            "enabled":false, "definition_mutable":true, "runtime_definition":oauth,
+                            "credential_configured":true, "available":true}
+                    ]},
+                    "runtime":null, "deployment":null, "constrained_by_ceiling":false
+                }),
+            )
+            .unwrap(),
+        );
+        let client = Client::builder_from_url("https://example.invalid")
+            .unwrap()
+            .with_transport(Arc::new(transport))
+            .build()
+            .unwrap()
+            .authenticate(Token::new("private-bearer"));
+        let output = HubuumGateway::new(Arc::new(client))
+            .authentication_settings()
+            .unwrap();
+        let ldap = &output["providers"][0]["definition"];
+        assert_eq!(ldap["refresh_ttl_seconds"], 5);
+        assert_eq!(ldap["max_stale_seconds"], 15);
+        assert_eq!(
+            output["providers"][1]["definition"]["profile_headers"],
+            json!({"x-profile-version":"2"})
+        );
+        for (index, kind) in ["ldap", "oauth"].into_iter().enumerate() {
+            let mut candidate = input(kind, false);
+            candidate["providers"][0]["configuration"] =
+                output["providers"][index]["definition"].clone();
+            if kind == "oauth" {
+                candidate["providers"][0]["configuration"]["credential"] = json!({"action":"keep"});
+            }
+            let plan = ProviderCandidate::parse(&serde_json::to_vec(&candidate).unwrap()).unwrap();
+            let payload = serde_json::to_value(plan.request).unwrap();
+            let configuration = &payload["providers"][0]["configuration"];
+            if kind == "ldap" {
+                assert_eq!(configuration["refresh_ttl_seconds"], 5);
+                assert_eq!(configuration["max_stale_seconds"], 15);
+            } else {
+                assert_eq!(
+                    configuration["profile_headers"],
+                    json!({"x-profile-version":"2"})
+                );
+            }
+        }
+        let rendered = output.to_string();
+        assert!(!rendered.contains("private-password"));
+        assert!(!rendered.contains("private-alias"));
+        assert!(!rendered.contains("private-client-secret"));
+        assert!(!rendered.contains("private-envelope"));
     }
 
     #[test]

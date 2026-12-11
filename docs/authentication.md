@@ -323,6 +323,8 @@ return targets and deployment locks remain deployment-owned. Runtime credentials
 need no per-provider secret environment variable. `--ca-file` adds a trusted PEM
 root while preserving certificate validation; do not disable TLS for private test
 providers. Effective output excludes stored credentials and aliases.
+OAuth profile header values are displayed as configuration; do not put secrets
+in those headers.
 
 `group member add/remove --group-id ID --principal-id ID` manages manual grants
 for external principals without name collisions. Group `managed_by` and
