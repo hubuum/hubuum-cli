@@ -26,7 +26,7 @@ impl HubuumGateway {
         Ok(
             client_call("groups.list", || self.client().groups().query().list())?
                 .into_iter()
-                .map(|group| group.groupname.clone())
+                .map(|group| group.groupname)
                 .collect(),
         )
     }

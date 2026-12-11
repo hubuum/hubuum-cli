@@ -117,20 +117,20 @@ fn fetch_server_version() -> Result<String, AppError> {
         .timeout(SERVER_VERSION_TIMEOUT)
         .user_agent(format!("hubuum-cli/{}", build_info::VERSION))
         .build()
-        .map_err(|error| server_version_error(&url, error))?;
+        .map_err(|error| server_version_error(&url, &error))?;
     let response = client
         .get(&url)
         .send()
         .and_then(reqwest::blocking::Response::error_for_status)
-        .map_err(|error| server_version_error(&url, error))?;
+        .map_err(|error| server_version_error(&url, &error))?;
     let document = response
         .json::<OpenApiDocument>()
-        .map_err(|error| server_version_error(&url, error))?;
+        .map_err(|error| server_version_error(&url, &error))?;
 
     Ok(normalize_version(&document.info.version))
 }
 
-fn server_version_error(url: &str, error: reqwest::Error) -> AppError {
+fn server_version_error(url: &str, error: &reqwest::Error) -> AppError {
     AppError::HttpError(format!("Unable to read server version from {url}: {error}"))
 }
 

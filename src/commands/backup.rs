@@ -199,7 +199,7 @@ impl CliCommand for BackupSubmit {
             tokens,
             format!("backup {}", task.0.id),
             TaskSubmitOptions::default(),
-            task,
+            &task,
         )
     }
 }

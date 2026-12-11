@@ -73,7 +73,7 @@ impl CliCommand for AuthStatus {
     const EFFECTS: CommandEffects = CommandEffects::ReadOnly;
     fn execute(&self, services: &AppServices, tokens: &CommandTokenizer) -> Result<(), AppError> {
         Self::parse_tokens(tokens)?;
-        render_session_status(services.gateway().session_info(), true)
+        render_session_status(services.gateway().session_info().as_ref(), true)
     }
 }
 
@@ -100,18 +100,21 @@ pub(crate) fn render_saved_session(
     } else {
         AuthStatus::parse_tokens(tokens)?;
     }
-    let client = resume_saved_session(get_config())?;
+    let client = resume_saved_session(&get_config())?;
     if logout {
         logout_session(client.as_ref())
     } else {
         render_session_status(
-            client.as_ref().and_then(|client| client.session_info()),
+            client
+                .as_ref()
+                .and_then(|client| client.session_info())
+                .as_ref(),
             client.is_some(),
         )
     }
 }
 
-fn render_session_status(info: Option<SessionInfo>, current_client: bool) -> Result<(), AppError> {
+fn render_session_status(info: Option<&SessionInfo>, current_client: bool) -> Result<(), AppError> {
     let config = get_config();
     let status = if info.is_some() {
         "active"
@@ -126,10 +129,10 @@ fn render_session_status(info: Option<SessionInfo>, current_client: bool) -> Res
         json!({
             "status": status,
             "storage": config.server.session_storage,
-            "session_id": info.as_ref().map(|info| info.id()),
-            "access_expires_at": info.as_ref().map(|info| info.access_expires_at()),
-            "refresh_expires_at": info.as_ref().map(|info| info.refresh_expires_at()),
-            "absolute_expires_at": info.as_ref().map(|info| info.absolute_expires_at()),
+            "session_id": info.map(|info| info.id()),
+            "access_expires_at": info.map(|info| info.access_expires_at()),
+            "refresh_expires_at": info.map(|info| info.refresh_expires_at()),
+            "absolute_expires_at": info.map(|info| info.absolute_expires_at()),
         }),
         Vec::new(),
     ))

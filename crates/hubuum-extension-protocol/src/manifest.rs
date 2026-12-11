@@ -317,8 +317,8 @@ impl CommandDeclaration {
                         "portable workflow commands cannot be interactive",
                     ));
                 }
-                let name = WorkflowName::new(name.clone())
-                    .map_err(|message| invalid_workflow(&path, &message))?;
+                let name =
+                    WorkflowName::new(name).map_err(|message| invalid_workflow(&path, &message))?;
                 let workflow = workflows.get(&name).ok_or_else(|| {
                     invalid_workflow(
                         &path,

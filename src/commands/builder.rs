@@ -220,7 +220,7 @@ where
         Arc::new(CommandHandler {
             command: Arc::new(command),
             deprecation,
-        }) as Arc<dyn AsyncCommandHandler>,
+        }),
     );
     spec.about = docs.about.map(|about| match deprecation {
         Some(_) => format!("{about} (deprecated)"),

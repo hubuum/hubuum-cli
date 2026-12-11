@@ -1,6 +1,8 @@
 #[derive(Debug, Clone, Copy)]
 pub(super) enum ConfigValueKind {
     String,
+    AuthenticationProvider,
+    BrowserOrigin,
     Bool,
     U16,
     U64,
@@ -134,14 +136,14 @@ pub(super) const CONFIG_KEYS: &[ConfigKeyDescriptor] = &[
         key: "server.auth_provider",
         cli_arg: Some("auth_provider"),
         env_var: "HUBUUM_CLI__SERVER__AUTH_PROVIDER",
-        value_kind: ConfigValueKind::String,
+        value_kind: ConfigValueKind::AuthenticationProvider,
         sensitive: false,
     },
     ConfigKeyDescriptor {
         key: "server.browser_origin",
         cli_arg: Some("browser_origin"),
         env_var: "HUBUUM_CLI__SERVER__BROWSER_ORIGIN",
-        value_kind: ConfigValueKind::String,
+        value_kind: ConfigValueKind::BrowserOrigin,
         sensitive: false,
     },
     ConfigKeyDescriptor {

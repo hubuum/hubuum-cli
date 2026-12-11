@@ -210,7 +210,7 @@ fn render_keyed_relation_entries(
     entries: &[String],
     padding: i8,
 ) -> Result<(), AppError> {
-    let padding = padding as usize;
+    let padding = usize::try_from(padding).unwrap_or_default();
     if let Some((first, rest)) = entries.split_first() {
         append_key_value(key, first, padding)?;
         let continuation_prefix = " ".repeat(padding + 3);

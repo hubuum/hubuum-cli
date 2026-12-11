@@ -94,13 +94,13 @@ fn validate_result(
 impl HubuumGateway {
     pub(crate) fn structured_search(
         &self,
-        request: SearchRequest,
+        request: &SearchRequest,
         all: bool,
     ) -> Result<StructuredSearchPage, AppError> {
         let expected = from_value(to_value(request.kind())?)?;
         let mut cursors: HashSet<String> =
             request.cursor().map(str::to_string).into_iter().collect();
-        let mut request = typed_request(&request)?;
+        let mut request = typed_request(request)?;
         let mut result: Option<StructuredSearchResponse> = None;
         for _ in 0..10_000 {
             let page = client_call("structured_search.send", || {
@@ -145,11 +145,11 @@ impl HubuumGateway {
 
     pub(crate) fn structured_search_stream(
         &self,
-        request: SearchRequest,
+        request: &SearchRequest,
         mut emit: impl FnMut(StructuredSearchStreamEvent) -> Result<(), AppError>,
     ) -> Result<StructuredSearchDoneEvent, AppError> {
         let expected = from_value(to_value(request.kind())?)?;
-        let request = typed_request(&request)?;
+        let request = typed_request(request)?;
         let stream = client_call("structured_search.stream", || {
             self.client().structured_search(request).stream()
         })?;
@@ -239,7 +239,7 @@ mod tests {
             .with_page(PageOptions::new().limit(1).include_total(true))
             .unwrap();
         let result = gateway(&transport)
-            .structured_search(request, true)
+            .structured_search(&request, true)
             .unwrap();
         assert_eq!(result.rows().unwrap().len(), 2);
         assert_eq!(result.total(), Some(2));
@@ -267,14 +267,14 @@ mod tests {
         page(&transport, 1, Some("loop"));
         page(&transport, 2, Some("loop"));
         assert!(gateway(&transport)
-            .structured_search(SearchRequest::new(ResourceKind::Object), true)
+            .structured_search(&SearchRequest::new(ResourceKind::Object), true)
             .unwrap_err()
             .to_string()
             .contains("repeated"));
         let transport = MockTransport::default();
         page(&transport, 1, None);
         assert!(gateway(&transport)
-            .structured_search(SearchRequest::new(ResourceKind::User), false)
+            .structured_search(&SearchRequest::new(ResourceKind::User), false)
             .is_err());
     }
     fn stream_response(body: &str) -> TransportResponse {
@@ -299,7 +299,7 @@ mod tests {
             let transport = MockTransport::default();
             transport.push_response(stream_response(&format!("{started}{tail}")));
             let mut emitted = 0;
-            let error = gateway(&transport).structured_search_stream(SearchRequest::new(ResourceKind::Group), |_| { emitted += 1; Ok(()) }).unwrap_err();
+            let error = gateway(&transport).structured_search_stream(&SearchRequest::new(ResourceKind::Group), |_| { emitted += 1; Ok(()) }).unwrap_err();
             assert!(error.to_string().contains(expected), "{error}");
             assert_eq!(emitted, 1);
             assert_eq!(transport.requests().len(), 1);
@@ -327,7 +327,7 @@ mod tests {
             .unwrap();
         let mut events = Vec::new();
         let done = gateway(&transport)
-            .structured_search_stream(request, |event| {
+            .structured_search_stream(&request, |event| {
                 events.push(to_value(event)?);
                 Ok(())
             })

@@ -442,7 +442,7 @@ fn validate_filter_clause(
         )));
     }
 
-    validate_value(spec.value_profile, clause.operator.clone(), &clause.value)?;
+    validate_value(spec.value_profile, &clause.operator, &clause.value)?;
 
     Ok(ValidatedFilterClause {
         spec,
@@ -530,7 +530,7 @@ fn operator_is_allowed(operator: &FilterOperator, profile: FilterOperatorProfile
 
 fn validate_value(
     profile: FilterValueProfile,
-    operator: FilterOperator,
+    operator: &FilterOperator,
     value: &str,
 ) -> Result<(), QueryError> {
     match profile {

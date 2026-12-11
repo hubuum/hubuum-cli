@@ -39,15 +39,15 @@ async fn previous_comparison_fetches_the_boundary_and_batches_all_snapshots() {
         } else {
             vec![marker(&middle), marker(&new)]
         };
-        respond(&transport, json!(ordered), Some("display-next"));
-        respond(&transport, json!([marker(&old)]), None);
+        respond(&transport, &json!(ordered), Some("display-next"));
+        respond(&transport, &json!([marker(&old)]), None);
         // A continuation is deliberately present: all needed snapshots are in this batch.
         respond(
             &transport,
-            json!([new, middle, old]),
+            &json!([new, middle, old]),
             Some("unused-snapshot-page"),
         );
-        let result = output(execute(&transport, &format!("history timeline object --class-id 1 --object-id 2 --from 2026-10-01 --until 2026-11 --direction {direction} --output json")).await.unwrap());
+        let result = output(&execute(&transport, &format!("history timeline object --class-id 1 --object-id 2 --from 2026-10-01 --until 2026-11 --direction {direction} --output json")).await.unwrap());
         assert_eq!(result["next_cursor"], "display-next");
         assert_eq!(result["returned_count"], 2);
         for row in result["items"].as_array().unwrap() {
@@ -81,11 +81,11 @@ async fn previous_comparison_fetches_the_boundary_and_batches_all_snapshots() {
 async fn latest_comparison_uses_a_reference_outside_the_selected_window_and_pages_snapshots() {
     let transport = MockTransport::default();
     let (old, new, latest) = (version(1, 10), version(2, 20), version(3, 30));
-    respond(&transport, json!([marker(&new), marker(&old)]), None);
-    respond(&transport, json!([marker(&latest)]), None);
-    respond(&transport, json!([latest, new]), Some("snapshots-next"));
-    respond(&transport, json!([old]), None);
-    let result = output(execute(&transport, "history timeline object --class-id 1 --object-id 2 --until 2026-11 --anchor 90003 --against-latest --output json | JQ '.'").await.unwrap());
+    respond(&transport, &json!([marker(&new), marker(&old)]), None);
+    respond(&transport, &json!([marker(&latest)]), None);
+    respond(&transport, &json!([latest, new]), Some("snapshots-next"));
+    respond(&transport, &json!([old]), None);
+    let result = output(&execute(&transport, "history timeline object --class-id 1 --object-id 2 --until 2026-11 --anchor 90003 --against-latest --output json | JQ '.'").await.unwrap());
     for row in result["items"].as_array().unwrap() {
         assert_eq!(row["changes"]["mode"], "latest");
         assert_eq!(row["changes"]["against_history_id"], 90003);
@@ -126,9 +126,9 @@ async fn class_timeline_displays_changes_in_a_compact_table() {
     new["revision"] = json!(2);
     new["history_id"] = json!(90002);
     new["description"] = json!("new");
-    respond(&transport, json!([marker(&new)]), Some("next"));
-    respond(&transport, json!([marker(&old)]), None);
-    respond(&transport, json!([new, old]), None);
+    respond(&transport, &json!([marker(&new)]), Some("next"));
+    respond(&transport, &json!([marker(&old)]), None);
+    respond(&transport, &json!([new, old]), None);
     let result = execute(&transport, "history timeline class --class-id 1 --limit 1")
         .await
         .unwrap();
@@ -150,11 +150,11 @@ async fn class_timeline_displays_changes_in_a_compact_table() {
 async fn missing_snapshots_are_explicit_and_snapshot_cursor_cycles_fail() {
     let transport = MockTransport::default();
     let record = version(2, 20);
-    respond(&transport, json!([marker(&record)]), None);
-    respond(&transport, json!([]), None);
-    respond(&transport, json!([]), None);
+    respond(&transport, &json!([marker(&record)]), None);
+    respond(&transport, &json!([]), None);
+    respond(&transport, &json!([]), None);
     let result = output(
-        execute(
+        &execute(
             &transport,
             "history timeline object --class-id 1 --object-id 2 --output json",
         )
@@ -167,10 +167,10 @@ async fn missing_snapshots_are_explicit_and_snapshot_cursor_cycles_fail() {
     );
 
     let transport = MockTransport::default();
-    respond(&transport, json!([marker(&record)]), None);
-    respond(&transport, json!([]), None);
-    respond(&transport, json!([version(4, 40)]), Some("private-cycle"));
-    respond(&transport, json!([version(3, 30)]), Some("private-cycle"));
+    respond(&transport, &json!([marker(&record)]), None);
+    respond(&transport, &json!([]), None);
+    respond(&transport, &json!([version(4, 40)]), Some("private-cycle"));
+    respond(&transport, &json!([version(3, 30)]), Some("private-cycle"));
     let error = execute(
         &transport,
         "history timeline object --class-id 1 --object-id 2",
@@ -187,9 +187,9 @@ async fn missing_snapshots_are_explicit_and_snapshot_cursor_cycles_fail() {
 async fn empty_timelines_do_not_fetch_comparison_data() {
     for flag in ["", "--against-latest"] {
         let transport = MockTransport::default();
-        respond(&transport, json!([]), None);
+        respond(&transport, &json!([]), None);
         let result = output(
-            execute(
+            &execute(
                 &transport,
                 &format!("history timeline object --class-id 1 --object-id 2 {flag} --output json"),
             )
@@ -207,12 +207,12 @@ async fn boundary_lookup_follows_empty_pages_and_missing_baselines_are_not_creat
     let transport = MockTransport::default();
     let current = version(5, 50);
     let previous = version(2, 20);
-    respond(&transport, json!([marker(&current)]), None);
-    respond(&transport, json!([]), Some("reference-next"));
-    respond(&transport, json!([marker(&previous)]), None);
-    respond(&transport, json!([current]), None);
+    respond(&transport, &json!([marker(&current)]), None);
+    respond(&transport, &json!([]), Some("reference-next"));
+    respond(&transport, &json!([marker(&previous)]), None);
+    respond(&transport, &json!([current]), None);
     let result = output(
-        execute(
+        &execute(
             &transport,
             "history timeline object --class-id 1 --object-id 2 --output json",
         )
@@ -234,8 +234,8 @@ async fn boundary_lookup_follows_empty_pages_and_missing_baselines_are_not_creat
 #[serial]
 async fn snapshot_authorization_errors_fail_the_command() {
     let transport = MockTransport::default();
-    respond(&transport, json!([marker(&version(2, 20))]), None);
-    respond(&transport, json!([]), None);
+    respond(&transport, &json!([marker(&version(2, 20))]), None);
+    respond(&transport, &json!([]), None);
     transport.push_response(TransportResponse::empty(StatusCode::FORBIDDEN));
     assert!(execute(
         &transport,
@@ -253,11 +253,11 @@ async fn initial_creation_skips_the_previous_lookup_and_snapshot_pages_are_count
         let transport = MockTransport::default();
         let first = version(1, 10);
         let latest = version(2, 20);
-        respond(&transport, json!([marker(&latest), marker(&first)]), None);
+        respond(&transport, &json!([marker(&latest), marker(&first)]), None);
         if against_latest {
-            respond(&transport, json!([marker(&latest)]), None);
+            respond(&transport, &json!([marker(&latest)]), None);
         }
-        respond(&transport, json!([latest, first]), None);
+        respond(&transport, &json!([latest, first]), None);
         let flag = if against_latest {
             "--against-latest"
         } else {
@@ -269,7 +269,7 @@ async fn initial_creation_skips_the_previous_lookup_and_snapshot_pages_are_count
         let (result, trace) = diagnostics::capture_command(execute(&transport, &command))
             .with_subscriber(tracing_subscriber::registry().with(diagnostics::layer()))
             .await;
-        let result = output(result.unwrap());
+        let result = output(&result.unwrap());
         if against_latest {
             assert_eq!(result["items"][0]["changes"]["against_history_id"], 90002);
         } else {

@@ -416,7 +416,7 @@ impl CliCommand for ExportRun {
             tokens,
             format!("export {}", task.0.id),
             opts,
-            task,
+            &task,
         )
     }
 }

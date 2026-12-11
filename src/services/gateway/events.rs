@@ -258,8 +258,8 @@ impl HubuumGateway {
 
     pub fn audit_events(
         &self,
-        scope: AuditScope,
-        input: AuditListInput,
+        scope: &AuditScope,
+        input: &AuditListInput,
     ) -> Result<PagedResult<AuditEventRecord>, AppError> {
         if input.include_relations
             && !matches!(scope, AuditScope::Class(_) | AuditScope::Object { .. })
@@ -282,7 +282,7 @@ impl HubuumGateway {
             AuditScope::Group(id) => self.client().group_events(id),
         };
 
-        let request = apply_audit_input(request, &input)?;
+        let request = apply_audit_input(request, input)?;
         let page = if matches!(input.page_selection, PageSelection::All) {
             PagedResult::from_pages(request.pages())?
         } else {
@@ -301,8 +301,8 @@ impl HubuumGateway {
         let mut cursor = None;
         for _ in 0..MAX_PAGES {
             let page = self.audit_events(
-                AuditScope::Global,
-                AuditListInput {
+                &AuditScope::Global,
+                &AuditListInput {
                     limit: Some(PAGE_LIMIT),
                     sort: Some("-occurred_at".to_string()),
                     cursor: cursor.clone(),
@@ -568,7 +568,9 @@ impl HubuumGateway {
             .collect::<Result<Vec<_>, _>>()?;
             return Ok(PagedResult {
                 returned_count: items.len(),
-                total_count: query.include_total.then_some(items.len() as u64),
+                total_count: query
+                    .include_total
+                    .then(|| u64::try_from(items.len()).expect("collection length fits in u64")),
                 items,
                 next_cursor: None,
             });

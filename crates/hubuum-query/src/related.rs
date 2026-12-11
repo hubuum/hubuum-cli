@@ -32,12 +32,12 @@ impl RelatedObjectFilters {
     /// Add `ALIAS=ID` with a positive class ID.
     pub fn add_class_id(&mut self, definition: &str) -> Result<(), QueryError> {
         let (alias, id) = assignment(definition)?;
-        let id = id.parse::<ClassId>().map_err(invalid_sdk)?;
+        let id = id.parse::<ClassId>()?;
         self.add(alias, StructuredClassSelector::Id { id })
     }
 
     fn add(&mut self, alias: &str, class: StructuredClassSelector) -> Result<(), QueryError> {
-        let filter = RelatedObjectFilter::new(alias, class).map_err(invalid_sdk)?;
+        let filter = RelatedObjectFilter::new(alias, class)?;
         if self
             .groups
             .iter()
@@ -72,7 +72,7 @@ impl RelatedObjectFilters {
         let depth = depth.parse::<u8>().map_err(|_| {
             QueryError::InvalidOption("Related depth must be between 1 and 10".into())
         })?;
-        group.filter = group.filter.clone().max_depth(depth).map_err(invalid_sdk)?;
+        group.filter = group.filter.clone().max_depth(depth)?;
         group.depth_set = true;
         Ok(())
     }
@@ -87,7 +87,7 @@ impl RelatedObjectFilters {
         clause.field = field.to_owned();
         let validated = validate_filter_clause(&clause, RELATED_OBJECT_FILTER_FIELDS)?;
         if validated.spec().is_json_root() {
-            JsonPath::new(validated.json_path()).map_err(invalid_sdk)?;
+            JsonPath::new(validated.json_path())?;
         }
         let predicate = validated.resolve_value::<QueryError>(|_, value| Ok(value.into()))?;
         group.predicates.push(predicate);
@@ -152,8 +152,10 @@ fn assignment(value: &str) -> Result<(&str, &str), QueryError> {
         .ok_or_else(|| QueryError::InvalidOption("Related options require ALIAS=VALUE".into()))
 }
 
-fn invalid_sdk(error: ApiError) -> QueryError {
-    QueryError::InvalidOption(error.to_string())
+impl From<ApiError> for QueryError {
+    fn from(error: ApiError) -> Self {
+        Self::InvalidOption(error.to_string())
+    }
 }
 
 pub const RELATED_OBJECT_FILTER_FIELDS: &[FilterFieldSpec] = &[

@@ -52,7 +52,7 @@ impl HubuumGateway {
         // Only the boundary reference needs a marker lookup. All other previous
         // entries are adjacent in the contiguous, time-ordered timeline selection.
         let reference = options
-            .map(|options| self.timeline_reference(scope.clone(), options))
+            .map(|options| self.timeline_reference(&scope, options))
             .transpose()?
             .flatten();
         let mut previous = positions
@@ -79,18 +79,15 @@ impl HubuumGateway {
 
     fn timeline_reference(
         &self,
-        scope: ResourceScope,
+        scope: &ResourceScope,
         options: HistoryTimelineOptions,
     ) -> Result<Option<HistoryId>, AppError> {
+        let query = HistoricalQuery::Timeline(options);
         let mut page = HistoryPageOptions::default().limit(1)?;
         let mut cursors = HashSet::new();
         for _ in 0..1_000 {
-            let result = self.historical_view(
-                scope.clone(),
-                HistoricalQuery::Timeline(options.clone()),
-                page.clone(),
-                PageSelection::Single,
-            )?;
+            let result =
+                self.historical_view(scope.clone(), &query, page.clone(), PageSelection::Single)?;
             if let Some(record) = result.rows()?.items.first() {
                 return Ok(Some(record.history_id()?));
             }

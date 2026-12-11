@@ -7,7 +7,7 @@ use crate::output::{append_json_line, append_line};
 use crate::services::{AppServices, TaskLookupInput, WaitTaskInput};
 use crate::tokenizer::CommandTokenizer;
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Copy, Default)]
 pub struct TaskSubmitOptions {
     pub wait: bool,
     pub timeout_secs: Option<u64>,
@@ -43,7 +43,7 @@ pub fn run_task_backed(
     tokens: &CommandTokenizer,
     label: impl Into<String>,
     opts: TaskSubmitOptions,
-    task: TaskRecord,
+    task: &TaskRecord,
 ) -> Result<(), AppError> {
     let label = label.into();
     let task_id = TaskLookupInput::new(task.0.id)?;
@@ -68,9 +68,9 @@ pub fn run_task_backed(
         return Ok(());
     }
 
-    let registration = services.background().watch_task(task.clone(), label);
+    let registration = services.background().watch_task(task, label);
     match response_format(tokens)? {
-        OutputFormat::Json => append_json_line(&task)?,
+        OutputFormat::Json => append_json_line(task)?,
         OutputFormat::Text => {
             append_line(format!("submitted task #{task_id} ({kind})"))?;
             if let Some(reg) = registration {

@@ -328,7 +328,7 @@ impl ReplCompleter {
         })?;
         if context.is_complete && !ends_with_space {
             return Some(vec![suggestion_with_whitespace(
-                context.prefix.to_string(),
+                context.prefix,
                 start,
                 pos,
                 None,
@@ -381,7 +381,7 @@ impl ReplCompleter {
         let context = clause_option_context(parts, "--sort", 2, start, pos, word, ends_with_space)?;
         if context.is_complete && !ends_with_space {
             return Some(vec![suggestion_with_whitespace(
-                context.prefix.to_string(),
+                context.prefix,
                 start,
                 pos,
                 None,

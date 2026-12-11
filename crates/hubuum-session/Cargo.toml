@@ -22,3 +22,6 @@ apple-native-keyring-store = { version = "=1.0.3", features = ["keychain"] }
 
 [dev-dependencies]
 chrono = "0"
+
+[lints]
+workspace = true

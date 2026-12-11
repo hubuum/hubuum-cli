@@ -13,8 +13,8 @@ use crate::diagnostics::{self, client_call, spawn_blocking};
 use clap::ArgMatches;
 use hubuum_client::{
     blocking::Client as BlockingClient, ApiError, Authenticated, AuthenticationBrowserOrigin,
-    AuthenticationInteractionRequest, AuthenticationNext, BaseUrl, Credentials, SessionClientId,
-    Token, Unauthenticated,
+    AuthenticationInteractionRequest, AuthenticationNext, AuthenticationProviderId, BaseUrl,
+    Credentials, SessionClientId, Token, Unauthenticated,
 };
 use log::debug;
 use rpassword::prompt_password;
@@ -65,6 +65,7 @@ pub fn load_app_config(matches: &ArgMatches) -> Result<Arc<AppConfig>, AppError>
     let cli_config_path = get_cli_config_path(matches);
     let mut config = load_config(cli_config_path)?;
     update_config_from_cli(&mut config, matches);
+    config.server.validate_authentication()?;
     init_config_state(inspect_config_state(
         &config,
         get_cli_config_path(matches),
@@ -117,7 +118,7 @@ async fn login_with_cached_token(
         let config = reachable_server_config_on_ports(config, &ports)?;
         let client = build_client(&config)?;
 
-        let client = authenticate(client, &config.server, cached_token)?;
+        let client = authenticate(&client, &config.server, cached_token)?;
 
         Ok(LoginSession {
             config,
@@ -297,21 +298,17 @@ impl ServerPorts {
 }
 
 fn try_server_configs<T>(
-    config: Arc<AppConfig>,
+    mut config: Arc<AppConfig>,
     ports: &ServerPorts,
     mut request: impl FnMut(&AppConfig) -> Result<T, String>,
 ) -> Result<(Arc<AppConfig>, T), AppError> {
     let mut failures = Vec::new();
     for port in ports.iter() {
-        let candidate = if port == config.server.port {
-            config.clone()
-        } else {
-            let mut candidate = (*config).clone();
-            candidate.server.port = port;
-            Arc::new(candidate)
-        };
-        match request(&candidate) {
-            Ok(response) => return Ok((candidate, response)),
+        if port != config.server.port {
+            Arc::make_mut(&mut config).server.port = port;
+        }
+        match request(&config) {
+            Ok(response) => return Ok((config, response)),
             Err(error) => failures.push(format!("port {port}: {error}")),
         }
     }
@@ -324,7 +321,7 @@ fn try_server_configs<T>(
 }
 
 fn authenticate(
-    client: BlockingClient<Unauthenticated>,
+    client: &BlockingClient<Unauthenticated>,
     config: &ServerConfig,
     cached_token: CachedToken,
 ) -> Result<BlockingClient<Authenticated>, AppError> {
@@ -332,16 +329,11 @@ fn authenticate(
 }
 
 fn authenticate_with_prompt(
-    client: BlockingClient<Unauthenticated>,
+    client: &BlockingClient<Unauthenticated>,
     config: &ServerConfig,
     cached_token: CachedToken,
     prompt: impl FnOnce(String) -> io::Result<String>,
 ) -> Result<BlockingClient<Authenticated>, AppError> {
-    if config.auth_provider.is_some() && config.identity_scope.is_some() {
-        return Err(AppError::InvalidOption(
-            "auth_provider and legacy identity_scope cannot be combined".into(),
-        ));
-    }
     let hostname = config.hostname.as_str();
     let identity_scope = config.identity_scope.as_deref();
     let username = config.username.as_str();
@@ -355,7 +347,7 @@ fn authenticate_with_prompt(
     let cache = session_cache(config, client.base_url())?;
     if matches!(cached_token, CachedToken::Allow) {
         if let Some(cache) = &cache {
-            if let Some(client) = resume_session(&client, &client_id, cache)? {
+            if let Some(client) = resume_session(client, &client_id, cache)? {
                 return Ok(client);
             }
         }
@@ -368,15 +360,23 @@ fn authenticate_with_prompt(
         if let Some(token) = token {
             debug!("Found existing token, testing validity...");
             if let Ok(client) = client_call("client.login_with_token", || {
-                client.clone().login_with_token(Token::new(token))
+                client.login_with_token(Token::new(token))
             }) {
                 return Ok(client);
             }
         }
     }
 
-    if config.auth_provider.is_some() {
-        return authenticate_interaction(client, config, client_id, cache, cached_token, prompt);
+    if let Some(provider) = &config.auth_provider {
+        return authenticate_interaction(
+            client,
+            config,
+            provider.clone(),
+            &client_id,
+            cache.as_ref(),
+            cached_token,
+            prompt,
+        );
     }
 
     let password = match config.password.clone() {
@@ -400,7 +400,7 @@ fn authenticate_with_prompt(
         // Another process may have signed in while we were prompting or waiting
         // for the login lock. Keep the recheck and login/save in one transaction.
         if matches!(cached_token, CachedToken::Allow) {
-            if let Some(client) = resume_session(&client, &client_id, &cache)? {
+            if let Some(client) = resume_session(client, &client_id, &cache)? {
                 return Ok(client);
             }
         }
@@ -416,25 +416,14 @@ fn authenticate_with_prompt(
 }
 
 fn authenticate_interaction(
-    client: BlockingClient<Unauthenticated>,
+    client: &BlockingClient<Unauthenticated>,
     config: &ServerConfig,
-    client_id: SessionClientId,
-    cache: Option<SessionCache>,
+    provider: AuthenticationProviderId,
+    client_id: &SessionClientId,
+    cache: Option<&SessionCache>,
     cached_token: CachedToken,
     prompt: impl FnOnce(String) -> io::Result<String>,
 ) -> Result<BlockingClient<Authenticated>, AppError> {
-    let _login = cache.as_ref().map(SessionCache::lock_login).transpose()?;
-    if matches!(cached_token, CachedToken::Allow) {
-        if let Some(cache) = &cache {
-            if let Some(saved) = resume_session(&client, &client_id, cache)? {
-                return Ok(saved);
-            }
-        }
-    }
-    let provider = config
-        .auth_provider
-        .clone()
-        .ok_or_else(|| AppError::InvalidOption("An immutable provider ID is required".into()))?;
     let methods = client_call("client.authentication_methods", || {
         client.authentication_methods()
     })?;
@@ -449,54 +438,55 @@ fn authenticate_interaction(
     }
     let driver = InteractionDriver::new()?;
     let mut flow = client_call("client.begin_login_interaction", || {
-        client.begin_login_interaction(AuthenticationInteractionRequest::new(client_id, provider))
+        client.begin_login_interaction(AuthenticationInteractionRequest::new(
+            client_id.clone(),
+            provider,
+        ))
     })?;
     let cleanup = flow.issued_session_cleanup();
     let interaction_id = flow.id().clone();
-    let continued = match flow.next() {
-        AuthenticationNext::Browser { .. } => driver.browser(&mut flow, config.no_browser),
-        AuthenticationNext::Credentials => {
-            let password = match config.password.clone() {
-                Some(value) => Ok(value),
-                None => prompt(format!(
-                    "Password for {} @ {}: ",
-                    config.username, config.hostname
-                )),
-            };
-            password.map_err(AppError::from).and_then(|password| {
+    let finish = || -> Result<_, AppError> {
+        match flow.next() {
+            AuthenticationNext::Browser { .. } => driver.browser(&mut flow, config.no_browser)?,
+            AuthenticationNext::Credentials => {
+                let password = match config.password.clone() {
+                    Some(value) => value,
+                    None => prompt(format!(
+                        "Password for {} @ {}: ",
+                        config.username, config.hostname
+                    ))?,
+                };
+                driver.check_cancelled()?;
                 client_call("interaction.submit_credentials", || {
                     flow.submit_credentials(&config.username, password)
                 })?;
-                driver.check_cancelled()
-            })
-        }
-        _ => Err(ApiError::InvalidAuthenticationInteraction.into()),
-    };
-    if let Err(error) = continued {
-        cleanup_login(&cleanup, &interaction_id);
-        return Err(error);
-    }
-    driver.check_cancelled().inspect_err(|_| {
-        cleanup_login(&cleanup, &interaction_id);
-    })?;
-    let result = client_call("interaction.complete", || match cache {
-        Some(cache) => flow.complete_with_store(cache.store()),
-        None => flow.complete(),
-    });
-    match result {
-        Ok(client) => {
-            if let Err(error) = driver.check_cancelled() {
-                let _ = client.logout();
-                cleanup_login(&cleanup, &interaction_id);
-                return Err(error);
             }
-            Ok(client)
+            _ => return Err(ApiError::InvalidAuthenticationInteraction.into()),
         }
-        Err(error) => {
-            cleanup_login(&cleanup, &interaction_id);
-            Err(error.into())
+        // Another process may have filled our slot during the prompt or
+        // browser visit. Serialize only the recheck and completion.
+        driver.check_cancelled()?;
+        let _login = cache.map(SessionCache::lock_login).transpose()?;
+        driver.check_cancelled()?;
+        if let (Some(cache), CachedToken::Allow) = (cache, cached_token) {
+            let saved = resume_session(client, client_id, cache)?;
+            driver.check_cancelled()?;
+            if let Some(saved) = saved {
+                cleanup_login(&cleanup, &interaction_id);
+                return Ok(saved);
+            }
         }
-    }
+        let authenticated = client_call("interaction.complete", || match cache {
+            Some(cache) => flow.complete_with_store(cache.store()),
+            None => flow.complete(),
+        })?;
+        if let Err(error) = driver.check_cancelled() {
+            let _ = authenticated.logout();
+            return Err(error);
+        }
+        Ok(authenticated)
+    };
+    finish().inspect_err(|_| cleanup_login(&cleanup, &interaction_id))
 }
 
 fn cleanup_login(cleanup: &IssuedSessionCleanup, id: &AuthenticationInteractionId) {
@@ -512,12 +502,10 @@ fn session_cache(
     if config.session_storage == SessionStorage::None {
         return Ok(None);
     }
-    let scope = config
-        .auth_provider
-        .as_ref()
-        .map(|id| id.as_str())
-        .or(config.identity_scope.as_deref());
-    let identity = SessionIdentity::new(base_url, scope, &config.username)?;
+    let identity = match &config.auth_provider {
+        Some(id) => SessionIdentity::for_provider(base_url, id.clone(), &config.username)?,
+        None => SessionIdentity::new(base_url, config.identity_scope.as_deref(), &config.username)?,
+    };
     Ok(SessionCache::open(
         SessionOptions::new(data_root_dir()?, identity).storage(config.session_storage),
     )?)
@@ -541,13 +529,13 @@ fn resume_session(
 /// Resume only existing rotating credentials. Inspection/logout must never prompt
 /// for a password or turn a missing session into a new login.
 pub(crate) fn resume_saved_session(
-    config: Arc<AppConfig>,
+    config: &AppConfig,
 ) -> Result<Option<BlockingClient<Authenticated>>, AppError> {
     if config.server.token_file.is_some() || config.server.session_storage == SessionStorage::None {
         return Ok(None);
     }
-    for port in ServerPorts::from_config(&config).0 {
-        let mut candidate = (*config).clone();
+    for port in ServerPorts::from_config(config).0 {
+        let mut candidate = config.clone();
         candidate.server.port = port;
         let client = build_client(&candidate)?;
         if let Some(cache) = session_cache(&candidate.server, client.base_url())? {
@@ -883,7 +871,7 @@ mod authentication_cache_tests {
             config.identity_scope = Some("corp".into());
             config.username = "alice".into();
             config.password = Some(password.clone());
-            let client = authenticate(client, &config, policy).unwrap();
+            let client = authenticate(&client, &config, policy).unwrap();
             let expected = if reuse { "cached-token" } else { "fresh-token" };
             assert_eq!(client.token().unwrap().as_str(), expected);
             assert_eq!(
@@ -952,7 +940,7 @@ mod authentication_cache_tests {
             // Validation only requires a successful response. If the second
             // caller logs in instead, let it succeed with a different family
             // so the first client's next request reproduces SessionExpired.
-            let mut other_pair = pair.clone();
+            let mut other_pair = pair;
             other_pair["session_id"] = json!("uncoordinated-second-login");
             other_pair["access_token"] = json!("other-access");
             other_pair["refresh_token"] = json!("other-refresh");
@@ -980,7 +968,7 @@ mod authentication_cache_tests {
                             .with_transport(Arc::new(transport))
                             .build()
                             .unwrap();
-                        authenticate_with_prompt(client, config, CachedToken::Allow, |_| {
+                        authenticate_with_prompt(&client, config, CachedToken::Allow, |_| {
                             ready.send(()).unwrap();
                             wait.recv_timeout(Duration::from_secs(10)).unwrap();
                             Ok("fixture-password".into())
@@ -1060,7 +1048,7 @@ mod authentication_cache_tests {
                     .with_transport(Arc::new(transport.clone()))
                     .build()
                     .unwrap();
-                let authenticated = authenticate(client, &config, CachedToken::Allow).unwrap();
+                let authenticated = authenticate(&client, &config, CachedToken::Allow).unwrap();
                 assert_eq!(authenticated.token().unwrap().as_str(), access);
             }
             let requests = transport.requests();
@@ -1097,7 +1085,7 @@ mod authentication_cache_tests {
         let mut config = AppConfig::default().server;
         config.session_storage = SessionStorage::None;
         config.token_file = Some(path.to_str().unwrap().into());
-        let authenticated = authenticate(client, &config, CachedToken::Allow).unwrap();
+        let authenticated = authenticate(&client, &config, CachedToken::Allow).unwrap();
         assert_eq!(
             authenticated.token().unwrap().as_str(),
             "explicit-service-token"
@@ -1115,26 +1103,28 @@ mod authentication_cache_tests {
 
 #[cfg(test)]
 mod interaction_login_tests {
-    use super::{authenticate_with_prompt, CachedToken};
+    use super::{authenticate_interaction, authenticate_with_prompt, CachedToken};
     use crate::config::AppConfig;
     use crate::models::SessionStorage;
     use chrono::{Duration, Utc};
     use hubuum_client::{blocking::Client, MockTransport, TransportResponse};
+    use hubuum_client::{AuthenticationProviderId, SessionClientId, Unauthenticated};
+    use hubuum_session::{SessionCache, SessionIdentity, SessionOptions};
     use reqwest::StatusCode;
+    use serde_json::from_value;
     use serde_json::json;
     use serial_test::serial;
+    use std::fs::File;
     use std::sync::Arc;
+    use tempfile::tempdir;
 
-    #[test]
-    #[serial]
-    fn typed_credential_interaction_installs_an_ordinary_session() {
+    fn credential_interaction() -> (MockTransport, Client<Unauthenticated>) {
         let transport = MockTransport::default();
         let now = Utc::now();
         for body in [
             json!({"interaction_version":1,"methods":[{"provider_id":"local","name":"local","kind":"local","interaction":"credentials","fresh_authentication":true}]}),
             json!({"interaction_version":1,"id":"aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa","redemption_secret":format!("hai1.{}","a".repeat(64)),"expires_at":now+Duration::minutes(5),"interval_seconds":1,"next":{"kind":"credentials"}}),
             json!({"id":"aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa","state":"ready","expires_at":now+Duration::minutes(5)}),
-            json!({"session_id":"bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb","token_type":"Bearer","access_token":"fixture-access","refresh_token":"fixture-refresh","access_expires_at":now+Duration::minutes(10),"refresh_expires_at":now+Duration::days(1),"absolute_expires_at":now+Duration::days(7)}),
         ] {
             transport.push_response(TransportResponse::json(StatusCode::OK, &body).unwrap());
         }
@@ -1143,11 +1133,25 @@ mod interaction_login_tests {
             .with_transport(Arc::new(transport.clone()))
             .build()
             .unwrap();
+        (transport, client)
+    }
+
+    #[test]
+    #[serial]
+    fn typed_credential_interaction_installs_an_ordinary_session() {
+        let (transport, client) = credential_interaction();
+        let now = Utc::now();
+        transport.push_response(TransportResponse::json(StatusCode::OK, &json!({
+            "session_id":"bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb","token_type":"Bearer",
+            "access_token":"fixture-access","refresh_token":"fixture-refresh",
+            "access_expires_at":now+Duration::minutes(10),"refresh_expires_at":now+Duration::days(1),
+            "absolute_expires_at":now+Duration::days(7)
+        })).unwrap());
         let mut config = AppConfig::default().server;
-        config.auth_provider = Some(hubuum_client::AuthenticationProviderId::local());
+        config.auth_provider = Some(AuthenticationProviderId::local());
         config.password = Some("fixture-password".into());
         config.session_storage = SessionStorage::None;
-        let client = authenticate_with_prompt(client, &config, CachedToken::Skip, |_| {
+        let client = authenticate_with_prompt(&client, &config, CachedToken::Skip, |_| {
             panic!("must not prompt")
         })
         .unwrap();
@@ -1163,5 +1167,67 @@ mod interaction_login_tests {
             .to_str()
             .unwrap()
             .starts_with("Bearer "));
+    }
+
+    #[test]
+    #[serial]
+    fn provider_login_reuses_a_session_saved_during_the_prompt() {
+        let (transport, client) = credential_interaction();
+        transport.push_response(TransportResponse::json(StatusCode::OK, &json!({})).unwrap());
+        for _ in 0..2 {
+            transport.push_response(TransportResponse::empty(StatusCode::NO_CONTENT));
+        }
+
+        let directory = tempdir().unwrap();
+        let provider = AuthenticationProviderId::local();
+        let identity =
+            SessionIdentity::for_provider(client.base_url(), provider.clone(), "alice").unwrap();
+        let cache = SessionCache::open(
+            SessionOptions::new(directory.path(), identity).storage(SessionStorage::File),
+        )
+        .unwrap()
+        .unwrap();
+        drop(cache.lock_login().unwrap());
+        let mut config = AppConfig::default().server;
+        config.username = "alice".into();
+        let authenticated = authenticate_interaction(
+            &client,
+            &config,
+            provider,
+            &SessionClientId::new("hubuum-cli").unwrap(),
+            Some(&cache),
+            CachedToken::Allow,
+            |_| {
+                let lock = File::options()
+                    .read(true)
+                    .write(true)
+                    .open(directory.path().join("providers/sessions.login.lock"))
+                    .unwrap();
+                lock.try_lock()
+                    .expect("prompt must not hold the login lock");
+                let now = Utc::now();
+                let session = from_value(json!({
+                    "base_url": "https://example.invalid/", "client_id": "hubuum-cli",
+                    "refresh_at": now + Duration::minutes(5),
+                    "pair": {
+                        "session_id": "winner", "token_type": "Bearer",
+                        "access_token": "shared-access", "refresh_token": "shared-refresh",
+                        "access_expires_at": now + Duration::minutes(10),
+                        "refresh_expires_at": now + Duration::days(1),
+                        "absolute_expires_at": now + Duration::days(7)
+                    }
+                }))
+                .unwrap();
+                cache.store().lock().unwrap().save(Some(&session)).unwrap();
+                Ok("fixture-password".into())
+            },
+        )
+        .unwrap();
+        assert_eq!(authenticated.token().unwrap().as_str(), "shared-access");
+        let requests = transport.requests();
+        assert_eq!(requests.len(), 6);
+        assert!(requests[3].url.path().ends_with("/auth/validate"));
+        assert!(requests[4].url.path().ends_with("/cancel"));
+        assert!(requests[5].url.path().ends_with("/issued-session/revoke"));
     }
 }

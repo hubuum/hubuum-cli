@@ -591,12 +591,9 @@ mod tests {
         let dimension = "name"
             .parse::<ObjectAggregateDimensionInput>()
             .expect("dimension");
-        let duplicate = ObjectAggregateInput::new(
-            "Hosts",
-            vec![dimension.clone(), dimension.clone()],
-            Vec::new(),
-        )
-        .expect_err("duplicates should fail");
+        let duplicate =
+            ObjectAggregateInput::new("Hosts", vec![dimension.clone(), dimension], Vec::new())
+                .expect_err("duplicates should fail");
         assert!(duplicate.to_string().contains("Duplicate"));
 
         let missing = ObjectAggregateInput::new("Hosts", Vec::new(), Vec::new())

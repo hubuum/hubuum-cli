@@ -935,6 +935,25 @@ fn schema_scope_help_explains_validation_preview_without_login() {
 }
 
 #[test]
+fn saved_session_commands_reject_conflicting_provider_sources_before_cache_access() {
+    let profile = tempdir().unwrap();
+    write(
+        profile.path().join("config.toml"),
+        "[server]\nidentity_scope='directory'\n",
+    )
+    .unwrap();
+    for action in ["status", "logout"] {
+        cargo_bin_cmd!("hubuum-cli")
+            .env("HUBUUM_CLI_PROFILE_DIR", profile.path())
+            .args(["--auth-provider", "local", "auth", action])
+            .assert()
+            .failure()
+            .stderr(contains("cannot be combined"));
+        assert!(!profile.path().join("data").exists());
+    }
+}
+
+#[test]
 fn portable_profile_status_does_not_consult_the_normal_user_configuration() {
     let directory = tempdir().unwrap();
     let profile = directory.path().join("profile");

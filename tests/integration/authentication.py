@@ -23,7 +23,7 @@ import time
 import traceback
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCE = json.loads((ROOT / "docs/authentication-project-source.json").read_text())
+SOURCE = json.loads((ROOT / "tests/fixtures/authentication/release.json").read_text())
 LDAP = "ghcr.io/rroemhild/docker-test-openldap@sha256:3470e15c60119a1c0392cc162cdce71edfb42b55affdc69da574012f956317cd"
 
 
@@ -365,18 +365,27 @@ def main():
     parser.add_argument("--profile", required=True, choices=("id_token", "userinfo", "oauth", "ldap"))
     parser.add_argument("--evidence", required=True, type=Path)
     args = parser.parse_args()
+    if not __debug__:
+        raise RuntimeError("Provider checks require Python assertions")
     source = args.server_source.resolve()
     commit = subprocess.check_output(["git", "-C", str(source), "rev-parse", "HEAD"], text=True).strip()
     if commit != SOURCE["accepted_server_source"]:
         raise RuntimeError("Server fixture checkout is not accepted")
-    for path, expected in SOURCE["source_live_fixture_sha256"].items():
+    pins = {
+        "docs/openapi.json": SOURCE["source_openapi_sha256"],
+        "docs/authentication/fixtures.json": SOURCE["source_fixture_sha256"],
+        **SOURCE["source_live_fixture_sha256"],
+    }
+    for path, expected in pins.items():
         if hashlib.sha256((source / path).read_bytes()).hexdigest() != expected:
             raise RuntimeError("Server fixture source drift")
+    if args.image != SOURCE["server_image"]:
+        raise RuntimeError("Use the released server image pinned in Cargo.toml")
     image = json.loads(subprocess.check_output(["docker", "image", "inspect", args.image], text=True))[0]
-    qualified = next((pin for pin in SOURCE["qualified_server_images"] if image["Id"] in
-                      (pin.get("docker_image_id"), pin["manifest"], pin["config"])), None)
-    if qualified is None:
-        raise RuntimeError("Server image is not a qualified immutable candidate")
+    if args.image not in image["RepoDigests"]:
+        raise RuntimeError("Docker did not resolve the pinned release manifest")
+    qualified = {"manifest": args.image, "docker_image_id": image["Id"],
+                 "platform": f"{image['Os']}/{image['Architecture']}"}
     sys.path.insert(0, str(source / "tests/python"))
     module = importlib.import_module("integration.oauth" if args.profile in ("oauth", "ldap") else "integration.keycloak")
 

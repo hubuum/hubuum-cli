@@ -15,6 +15,7 @@ pub use persistence::{
 };
 
 use clap::{parser::ValueSource, ArgMatches};
+use hubuum_client::AuthenticationProviderId;
 use hubuum_theme::{catalog as theme_catalog, theme_names};
 use once_cell::sync::Lazy;
 use serde_json::to_string as to_json_string;
@@ -151,6 +152,8 @@ pub fn config_value_candidates(key: &str) -> Vec<String> {
         | ConfigValueKind::TomlTable
         | ConfigValueKind::ThemeOverrides => Vec::new(),
         ConfigValueKind::String
+        | ConfigValueKind::AuthenticationProvider
+        | ConfigValueKind::BrowserOrigin
         | ConfigValueKind::U16
         | ConfigValueKind::U64
         | ConfigValueKind::PositiveUsize
@@ -253,6 +256,7 @@ pub fn reload_runtime_config() -> Result<(), AppError> {
         let previous_config = get_config();
         apply_runtime_overrides(&mut config, &previous_config, &runtime_cli_keys);
     }
+    config.server.validate_authentication()?;
 
     let runtime_cli_args: HashSet<String> = runtime_cli_keys
         .iter()
@@ -310,6 +314,16 @@ fn apply_runtime_overrides(target: &mut AppConfig, source: &AppConfig, keys: &[S
             "server.hostname" => target.server.hostname = source.server.hostname.clone(),
             "server.port" => target.server.port = source.server.port,
             "server.ssl_validation" => target.server.ssl_validation = source.server.ssl_validation,
+            "server.auth_provider" => target
+                .server
+                .auth_provider
+                .clone_from(&source.server.auth_provider),
+            "server.browser_origin" => target
+                .server
+                .browser_origin
+                .clone_from(&source.server.browser_origin),
+            "server.no_browser" => target.server.no_browser = source.server.no_browser,
+            "server.ca_file" => target.server.ca_file.clone_from(&source.server.ca_file),
             "server.identity_scope" => {
                 target.server.identity_scope = source.server.identity_scope.clone();
             }
@@ -483,6 +497,10 @@ fn cli_flag_name(arg: &str) -> Option<&'static str> {
         "port" => Some("--port"),
         "protocol" => Some("--protocol"),
         "ssl_validation" => Some("--ssl-validation"),
+        "auth_provider" => Some("--auth-provider"),
+        "browser_origin" => Some("--browser-origin"),
+        "no_browser" => Some("--no-browser"),
+        "ca_file" => Some("--ca-file"),
         "identity_scope" => Some("--identity-scope"),
         "username" => Some("--username"),
         "password" => Some("--password"),
@@ -520,9 +538,23 @@ fn config_value<'a>(config: &'a AppConfig, key: &str) -> ConfigValueRef<'a> {
         "server.port" => ConfigValueRef::U16(config.server.port),
         "server.ssl_validation" => ConfigValueRef::Bool(config.server.ssl_validation),
         "server.max_response_body_bytes" => {
-            ConfigValueRef::U64(config.server.max_response_body_bytes.get() as u64)
+            ConfigValueRef::Usize(config.server.max_response_body_bytes.get())
         }
         "server.api_version" => ConfigValueRef::String(&config.server.api_version),
+        "server.auth_provider" => ConfigValueRef::OptionalString(
+            config
+                .server
+                .auth_provider
+                .as_ref()
+                .map(AuthenticationProviderId::as_str),
+        ),
+        "server.browser_origin" => {
+            ConfigValueRef::OptionalString(config.server.browser_origin.as_deref())
+        }
+        "server.no_browser" => ConfigValueRef::Bool(config.server.no_browser),
+        "server.ca_file" => {
+            ConfigValueRef::OptionalString(config.server.ca_file.as_deref().and_then(Path::to_str))
+        }
         "server.identity_scope" => {
             ConfigValueRef::OptionalString(config.server.identity_scope.as_deref())
         }
@@ -577,6 +609,7 @@ fn config_value<'a>(config: &'a AppConfig, key: &str) -> ConfigValueRef<'a> {
     }
 }
 
+#[derive(Clone, Copy)]
 enum ConfigValueRef<'a> {
     ThemeOverrides(&'a ThemeOverrides),
     String(&'a str),
@@ -584,6 +617,7 @@ enum ConfigValueRef<'a> {
     Bool(bool),
     U16(u16),
     U64(u64),
+    Usize(usize),
     I8(i8),
     I32(i32),
     Protocol(&'a Protocol),
@@ -624,6 +658,7 @@ fn display_config_value(value: ConfigValueRef<'_>, sensitive: bool) -> String {
         ConfigValueRef::Bool(value) => value.to_string(),
         ConfigValueRef::U16(value) => value.to_string(),
         ConfigValueRef::U64(value) => value.to_string(),
+        ConfigValueRef::Usize(value) => value.to_string(),
         ConfigValueRef::I8(value) => value.to_string(),
         ConfigValueRef::I32(value) => value.to_string(),
         ConfigValueRef::Protocol(value) => value.to_string(),
@@ -813,6 +848,11 @@ mod tests {
             "HUBUUM_CLI__SERVER__SSL_VALIDATION",
             "HUBUUM_CLI__SERVER__MAX_RESPONSE_BODY_BYTES",
             "HUBUUM_CLI__SERVER__API_VERSION",
+            "HUBUUM_CLI__SERVER__AUTH_PROVIDER",
+            "HUBUUM_CLI__SERVER__IDENTITY_SCOPE",
+            "HUBUUM_CLI__SERVER__BROWSER_ORIGIN",
+            "HUBUUM_CLI__SERVER__NO_BROWSER",
+            "HUBUUM_CLI__SERVER__CA_FILE",
             "HUBUUM_CLI__SERVER__USERNAME",
             "HUBUUM_CLI__SERVER__PASSWORD",
             "HUBUUM_CLI__SERVER__TOKEN_FILE",
@@ -1579,6 +1619,39 @@ os_version = ["data.os.macos.version", "data.os.redhat.version"]
 
     #[test]
     #[serial]
+    fn invalid_values_leave_the_profile_unchanged() {
+        init_config(AppConfig::default()).unwrap();
+        let directory = tempdir().unwrap();
+        let path = directory.path().join("config.toml");
+        let original = "[server]\nusername = 'alice'\n";
+        write(&path, original).unwrap();
+        init_config_state(inspect_config_state_without_cli(
+            &AppConfig::default(),
+            Some(path.clone()),
+        ))
+        .unwrap();
+        for (key, value) in [
+            ("cache.time", "9223372036854775808"),
+            ("server.auth_provider", "typo"),
+            ("server.browser_origin", "https://example.org/login"),
+            ("server.browser_origin", "http://example.org"),
+        ] {
+            assert!(set_persisted_value(key, value).is_err(), "{key}");
+            assert_eq!(read_to_string(&path).unwrap(), original);
+        }
+        set_persisted_value("server.auth_provider", "local").unwrap();
+        let saved = read_to_string(&path).unwrap();
+        assert!(saved.contains("auth_provider = \"local\""));
+        let mut config = AppConfig::default();
+        config.server.auth_provider = Some(AuthenticationProviderId::local());
+        init_config(config).unwrap();
+        assert!(set_persisted_value("server.identity_scope", "local").is_err());
+        assert_eq!(read_to_string(&path).unwrap(), saved);
+        init_config(AppConfig::default()).unwrap();
+    }
+
+    #[test]
+    #[serial]
     fn reload_runtime_config_keeps_startup_cli_overrides() {
         clear_env();
 
@@ -1614,6 +1687,13 @@ object_show_data = false
                 "admin",
                 "--protocol",
                 "http",
+                "--auth-provider",
+                "local",
+                "--browser-origin",
+                "https://login.example.org",
+                "--no-browser",
+                "--ca-file",
+                "fixture.pem",
             ])
             .expect("cli should parse");
 
@@ -1635,6 +1715,20 @@ object_show_data = false
         assert_eq!(cfg.server.protocol, Protocol::Http);
 
         let state = get_config_state();
+        for (key, flag, expected) in [
+            ("server.auth_provider", "--auth-provider", "local"),
+            (
+                "server.browser_origin",
+                "--browser-origin",
+                "https://login.example.org",
+            ),
+            ("server.no_browser", "--no-browser", "true"),
+            ("server.ca_file", "--ca-file", "fixture.pem"),
+        ] {
+            let entry = state.entry(key).unwrap();
+            assert_eq!(entry.value, expected, "{key}");
+            assert_eq!(entry.source_detail.as_deref(), Some(flag));
+        }
         assert_eq!(
             state.entry("server.port").map(|entry| entry.source.clone()),
             Some(ConfigSource::CliOption)

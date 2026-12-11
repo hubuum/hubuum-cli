@@ -1,3 +1,4 @@
+use hubuum_client::{AuthenticationBrowserOrigin, AuthenticationProviderId};
 use hubuum_theme::{RoleStyleOverride, ThemeRole};
 use std::fs::{create_dir_all, read_to_string, write};
 use std::io::ErrorKind;
@@ -17,8 +18,8 @@ use crate::models::{
 use crate::theme::available_themes;
 
 use super::{
-    descriptor_for_key, get_config_state, ConfigKeyDescriptor, ConfigValueKind, ThemeOverrides,
-    UserPreferences,
+    descriptor_for_key, get_config, get_config_state, ConfigKeyDescriptor, ConfigValueKind,
+    ServerConfig, ThemeOverrides, UserPreferences,
 };
 
 pub fn persist_theme_override(
@@ -27,7 +28,7 @@ pub fn persist_theme_override(
     patch: RoleStyleOverride,
 ) -> Result<PathBuf, AppError> {
     validate_theme_name_config_value(theme)?;
-    let path = get_config_state().paths.write_target.clone();
+    let path = get_config_state().paths.write_target;
     let mut root = read_toml_file_for_update(&path)?;
     let fields =
         TomlValue::try_from(patch).map_err(|error| AppError::ConfigError(error.to_string()))?;
@@ -58,9 +59,24 @@ pub fn set_persisted_value(key: &str, value: &str) -> Result<PathBuf, AppError> 
         return set_persisted_object_list_class_alias(class_name, alias, value);
     }
     let descriptor = descriptor_for_key(key)?;
-    let path = get_config_state().paths.write_target.clone();
+    let path = get_config_state().paths.write_target;
     let mut root = read_toml_file_for_update(&path)?;
     let parsed = parse_config_value(descriptor, value)?;
+    match descriptor.key {
+        "server.auth_provider" => ServerConfig::validate_selection(
+            parsed.as_str(),
+            get_config().server.identity_scope.as_deref(),
+        )?,
+        "server.identity_scope" => ServerConfig::validate_selection(
+            get_config()
+                .server
+                .auth_provider
+                .as_ref()
+                .map(AuthenticationProviderId::as_str),
+            parsed.as_str(),
+        )?,
+        _ => {}
+    }
     set_toml_path(&mut root, descriptor.key, parsed)?;
     if descriptor.key == "output.object_list_class_aliases" {
         remove_toml_path(&mut root, "output.object_list_class_meta");
@@ -71,7 +87,7 @@ pub fn set_persisted_value(key: &str, value: &str) -> Result<PathBuf, AppError> 
 
 pub fn unset_persisted_value(key: &str) -> Result<PathBuf, AppError> {
     if let Some(alias_name) = command_alias_key(key)? {
-        let path = get_config_state().paths.write_target.clone();
+        let path = get_config_state().paths.write_target;
         let mut root = read_toml_file_for_update(&path)?;
         remove_toml_path(&mut root, &format!("aliases.{}", alias_name.as_str()));
         write_toml_file(&path, &root)?;
@@ -81,7 +97,7 @@ pub fn unset_persisted_value(key: &str) -> Result<PathBuf, AppError> {
         || object_class_computed_fields_key(key).is_some()
         || object_list_class_alias_key(key).is_some()
     {
-        let path = get_config_state().paths.write_target.clone();
+        let path = get_config_state().paths.write_target;
         let mut root = read_toml_file_for_update(&path)?;
         if let Some((class_name, alias)) = object_list_class_alias_key(key) {
             remove_toml_path(
@@ -99,7 +115,7 @@ pub fn unset_persisted_value(key: &str) -> Result<PathBuf, AppError> {
         return Ok(path);
     }
     let descriptor = descriptor_for_key(key)?;
-    let path = get_config_state().paths.write_target.clone();
+    let path = get_config_state().paths.write_target;
     let mut root = read_toml_file_for_update(&path)?;
     remove_toml_path(&mut root, descriptor.key);
     if descriptor.key == "output.object_list_class_aliases" {
@@ -110,7 +126,7 @@ pub fn unset_persisted_value(key: &str) -> Result<PathBuf, AppError> {
 }
 
 pub fn persist_user_preferences(preferences: &UserPreferences) -> Result<PathBuf, AppError> {
-    let path = get_config_state().paths.write_target.clone();
+    let path = get_config_state().paths.write_target;
     let mut root = read_toml_file_for_update(&path)?;
     merge_user_preferences(&mut root, preferences)?;
     write_toml_file(&path, &root)?;
@@ -183,9 +199,28 @@ pub(super) fn parse_config_value(
 ) -> Result<TomlValue, AppError> {
     let value = match descriptor.value_kind {
         ConfigValueKind::String => TomlValue::String(value.to_string()),
+        ConfigValueKind::AuthenticationProvider => {
+            let provider = AuthenticationProviderId::new(value).map_err(|_| {
+                AppError::InvalidOption("server.auth_provider requires local or an immutable provider UUID from auth methods".into())
+            })?;
+            TomlValue::String(provider.into())
+        }
+        ConfigValueKind::BrowserOrigin => {
+            AuthenticationBrowserOrigin::new(value).map_err(|_| {
+                AppError::InvalidOption("server.browser_origin requires an HTTPS origin without a path. HTTP is allowed on loopback only.".into())
+            })?;
+            TomlValue::String(value.to_owned())
+        }
         ConfigValueKind::Bool => TomlValue::Boolean(value.parse()?),
         ConfigValueKind::U16 => TomlValue::Integer(value.parse::<u16>()?.into()),
-        ConfigValueKind::U64 => TomlValue::Integer(value.parse::<u64>()? as i64),
+        ConfigValueKind::U64 => {
+            TomlValue::Integer(i64::try_from(value.parse::<u64>()?).map_err(|_| {
+                AppError::InvalidOption(format!(
+                    "{} exceeds the TOML integer range",
+                    descriptor.key
+                ))
+            })?)
+        }
         ConfigValueKind::PositiveUsize => {
             let limit = value.parse::<NonZeroUsize>().map_err(|_| {
                 AppError::InvalidOption(format!("{} must be a positive byte count", descriptor.key))
@@ -329,7 +364,7 @@ pub fn persist_command_alias(
     target: &CommandAliasTarget,
     description: Option<&CommandAliasDescription>,
 ) -> Result<PathBuf, AppError> {
-    let path = get_config_state().paths.write_target.clone();
+    let path = get_config_state().paths.write_target;
     let mut root = read_toml_file_for_update(&path)?;
     let value = match description {
         Some(description) => TomlValue::Table(TomlMap::from_iter([
@@ -370,7 +405,7 @@ pub(super) fn set_persisted_object_list_class_columns(
     class_name: &str,
     value: &str,
 ) -> Result<PathBuf, AppError> {
-    let path = get_config_state().paths.write_target.clone();
+    let path = get_config_state().paths.write_target;
     let mut root = read_toml_file_for_update(&path)?;
     let columns = value
         .split(',')
@@ -393,7 +428,7 @@ pub(super) fn set_persisted_object_class_computed_fields(
 ) -> Result<PathBuf, AppError> {
     let fields =
         ComputedFieldSet::from_values(&[value.to_string()]).map_err(AppError::ConfigError)?;
-    let path = get_config_state().paths.write_target.clone();
+    let path = get_config_state().paths.write_target;
     let mut root = read_toml_file_for_update(&path)?;
     let fields = fields
         .selectors()
@@ -414,7 +449,7 @@ pub(super) fn set_persisted_object_list_class_alias(
     alias: &str,
     value: &str,
 ) -> Result<PathBuf, AppError> {
-    let path = get_config_state().paths.write_target.clone();
+    let path = get_config_state().paths.write_target;
     let mut root = read_toml_file_for_update(&path)?;
     remove_toml_path(
         &mut root,

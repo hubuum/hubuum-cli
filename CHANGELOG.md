@@ -42,6 +42,16 @@
 
 ### Fixed
 
+- Isolate provider sessions from legacy scopes with the same name. Existing
+  legacy logins keep their cache. Users of earlier preview builds should log
+  out of provider sessions before upgrading and sign in again with
+  `--auth-provider`.
+- Keep login locks free during browser visits and password prompts. A failed
+  fresh approval returns to the REPL without starting a new login.
+- Validate provider IDs, trusted browser origins and TOML integer limits before
+  writing configuration. Show authentication overrides and retain them on reload.
+- Preserve structured authentication settings and manual group membership
+  results in JSON Lines output and pipelines.
 - Preserve LDAP freshness settings and OAuth profile headers in authentication
   provider inspection, so complete candidate updates can retain existing values.
 

@@ -2,7 +2,7 @@ use cli_command_derive::CommandArgs;
 
 use super::admin::render_structured_value;
 use super::builder::{catalog_command, CommandDocs};
-use super::{desired_format, CliCommand};
+use super::{response_format, CliCommand};
 use crate::catalog::{CommandCatalogBuilder, CommandEffects};
 use crate::config::get_config;
 use crate::errors::{AppError, ReauthenticationRetry};
@@ -31,7 +31,7 @@ impl CliCommand for AuthenticationShow {
         Self::parse_tokens(tokens)?;
         render_structured_value(
             services.gateway().authentication_settings()?,
-            desired_format(tokens)?,
+            response_format(tokens)?,
         )
     }
 }
@@ -61,7 +61,7 @@ impl CliCommand for AuthenticationConfigure {
                 query.activate,
                 config.server.no_browser,
             )?,
-            desired_format(tokens)?,
+            response_format(tokens)?,
         )
     }
 }

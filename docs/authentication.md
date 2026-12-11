@@ -5,8 +5,8 @@ command catalog and configuration files without logging in. `version --server`,
 `auth providers`, and `metrics` make unauthenticated requests. Other API-backed
 commands authenticate before execution.
 
-If an API-backed command receives `401 Unauthorized` or the SDK reports an
-expired session in the interactive REPL,
+If an API-backed command receives `401 Unauthorized` for the current session
+or the SDK reports an expired session in the interactive REPL,
 Hubuum CLI reports that the session expired or the token was revoked, then
 immediately renews the session. It rereads `--token-file` credentials, uses a
 configured password without prompting, or prompts for the password when needed.
@@ -14,6 +14,8 @@ Read-only commands are retried once after a successful login. Commands that may
 have changed server state are not replayed; the error identifies the first
 failed HTTP method and path so the current state can be reviewed safely. One-shot
 commands and scripts never start this interactive recovery flow.
+An unsuccessful fresh approval ends that operation. Even if the approval
+returns `401`, the REPL keeps the current login and never retries the operation.
 
 Global configuration flags go before the command:
 
@@ -89,15 +91,25 @@ server deadlines in `sessions.json` under its data directory (on Linux,
 credential files have owner-only permissions on Unix. Passwords are never saved.
 Existing cache and lock-file permissions are tightened before use as well.
 The cache separates identities by normalized server URL (including protocol,
-port, and base path), identity provider, and username.
+port, and base path), identity provider, and username. Explicit
+`--auth-provider` logins use `providers/sessions.json` under the same data
+directory and separate keychain entries. A legacy `--identity-scope` with the
+same spelling cannot read, replace or log out a provider session.
+
+If you used an early preview with `--auth-provider`, run `auth logout` with
+that preview and the same provider and username before upgrading. Sign in again
+with the new CLI. The preview stored provider IDs as legacy scope names, so the
+CLI cannot safely identify those entries for automatic migration. Regular
+local and scoped logins keep their existing cache.
 
 New CLI processes resume and validate the saved session. This also lets wrapper
 commands such as `hubuum-room` reuse one login across their CLI subprocesses.
 An open REPL and other CLI processes share the latest credentials through a
-`sessions.lock` sidecar. A separate `sessions.login.lock` coordinates cache-miss
-logins: after password entry, a process rechecks storage under this lock and
-reuses any session created by another process before creating its own. The lock
-remains held through login and saving; password prompts never hold either lock.
+`sessions.lock` sidecar. After password entry or browser approval, the CLI
+takes a separate `sessions.login.lock` and rechecks storage. If another process
+has signed in, it reuses that session and cancels its own pending interaction.
+Otherwise it holds the lock until login and saving finish. Password prompts and
+browser visits leave both locks free.
 Updates atomically replace the cache. The refresh
 credential is removed durably before exchange and its successor is saved before
 use, so a crash or lost refresh response requires a new login instead of replaying
@@ -106,7 +118,8 @@ a consumed credential. Server idle and absolute expiry limits still apply.
 A revoked session or an expired refresh lifetime requires sign-in again. Network
 failures during validation retain the saved session and report the error. A failed
 or uncertain refresh discards that session. To forget local sessions, close
-running clients and remove `sessions.json`; this does not revoke them at the server.
+running clients and remove the relevant `sessions.json` file. This leaves the
+server sessions active.
 
 This restores persistence lost in v0.0.18. Legacy `token.json` entries remain
 readable for migration. Explicit `--token-file` authentication bypasses this
@@ -207,7 +220,9 @@ No OIDC/OAuth exchange, identity mapping, upstream tokens or client secrets ente
 the CLI. Unknown versions and unsupported capabilities never trigger automatic
 password fallback. Existing local/LDAP `--identity-scope`, PAT injection, and
 file/keychain/memory storage remain supported. Explicit `--auth-provider local`
-or an LDAP ID uses the generic credentials interaction.
+or an LDAP ID uses the generic credentials interaction. Choose either
+`server.auth_provider` or `server.identity_scope` across all configuration
+sources. To switch, unset the old selector before setting the new one.
 
 When the API address differs from the browser-facing address, set
 `--browser-origin https://login.example.com` or `server.browser_origin` to the

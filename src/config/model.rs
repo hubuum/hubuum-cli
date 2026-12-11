@@ -8,6 +8,7 @@ use toml::Value as TomlValue;
 
 use crate::defaults::Defaults;
 use crate::domain::{CommandAliases, ComputedFieldSet};
+use crate::errors::AppError;
 use crate::files::{get_system_extension_root, get_user_extension_root};
 use crate::models::{
     EmptyResult, ObjectListDataColumns, OutputColor, OutputFormat, Protocol, SessionStorage,
@@ -178,7 +179,7 @@ impl UserPreferences {
             repl: config.repl.clone(),
             relations: config.relations.clone(),
             output: UserOutputPreferences {
-                format: config.output.format.clone(),
+                format: config.output.format,
                 color: config.output.color,
                 theme: config.output.theme.clone(),
                 theme_overrides: config.output.theme_overrides.clone(),
@@ -225,6 +226,29 @@ pub struct ServerConfig {
     #[serde(default)]
     pub session_storage: SessionStorage,
     pub protocol: Protocol,
+}
+
+impl ServerConfig {
+    pub(crate) fn validate_authentication(&self) -> Result<(), AppError> {
+        Self::validate_selection(
+            self.auth_provider
+                .as_ref()
+                .map(AuthenticationProviderId::as_str),
+            self.identity_scope.as_deref(),
+        )
+    }
+
+    pub(super) fn validate_selection(
+        provider: Option<&str>,
+        scope: Option<&str>,
+    ) -> Result<(), AppError> {
+        if provider.is_some() && scope.is_some() {
+            return Err(AppError::InvalidOption(
+                "server.auth_provider and server.identity_scope cannot be combined. Unset one of them.".into(),
+            ));
+        }
+        Ok(())
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]

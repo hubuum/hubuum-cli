@@ -91,9 +91,9 @@ pub struct RenewTokenInput {
 }
 
 impl RenewTokenInput {
-    pub fn new(expires_at: Option<String>) -> Result<Self, AppError> {
+    pub fn new(expires_at: Option<&str>) -> Result<Self, AppError> {
         Ok(Self {
-            expires_at: expires_at.as_deref().map(parse_expiry).transpose()?,
+            expires_at: expires_at.map(parse_expiry).transpose()?,
         })
     }
 
@@ -258,7 +258,7 @@ mod tests {
 
     #[test]
     fn renewal_expiry_is_validated_and_serialized() {
-        let request = RenewTokenInput::new(Some("2026-12-31T23:59:59Z".to_string()))
+        let request = RenewTokenInput::new(Some("2026-12-31T23:59:59Z"))
             .expect("expiry should parse")
             .into_request();
 
@@ -266,7 +266,7 @@ mod tests {
             to_value(request).expect("request should serialize"),
             json!({"expires_at": "2026-12-31T23:59:59"})
         );
-        assert!(RenewTokenInput::new(Some("tomorrow".to_string())).is_err());
+        assert!(RenewTokenInput::new(Some("tomorrow")).is_err());
     }
 
     #[test]

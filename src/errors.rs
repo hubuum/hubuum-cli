@@ -7,6 +7,7 @@ use hubuum_client::ApiError;
 use hubuum_filter::PipelineError as FilterPipelineError;
 use hubuum_query::QueryError;
 use hubuum_session::SessionError;
+use hubuum_theme::ThemeError;
 use jqesque::JqesqueError;
 use regex::Error as RegexError;
 use serde_json::Error as JsonError;
@@ -16,6 +17,12 @@ use thiserror::Error;
 pub enum ReauthenticationRetry {
     Safe,
     Unsafe,
+}
+
+impl From<ThemeError> for AppError {
+    fn from(error: ThemeError) -> Self {
+        Self::ConfigError(error.to_string())
+    }
 }
 
 #[derive(Error, Debug)]
@@ -93,6 +100,11 @@ pub enum AppError {
 
     #[error("API error: {0}")]
     ApiError(#[from] ApiError),
+
+    // A failed approval proof says nothing about the login session. Keep the
+    // cause for diagnostics without routing it through REPL reauthentication.
+    #[error("Credential approval failed: {0}")]
+    CredentialApproval(#[source] Box<AppError>),
 
     #[error(transparent)]
     SessionStorage(#[from] SessionError),

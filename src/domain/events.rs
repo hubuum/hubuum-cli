@@ -230,8 +230,8 @@ fn nested_json_diff(before: &Value, after: &Value) -> Option<Value> {
             for key in keys {
                 let change = match (before.get(key), after.get(key)) {
                     (Some(before), Some(after)) => nested_json_diff(before, after),
-                    (Some(before), None) => Some(change_pair(before.clone(), Value::Null)),
-                    (None, Some(after)) => Some(change_pair(Value::Null, after.clone())),
+                    (Some(before), None) => Some(change_pair(before, &Value::Null)),
+                    (None, Some(after)) => Some(change_pair(&Value::Null, after)),
                     (None, None) => None,
                 };
                 if let Some(change) = change {
@@ -240,11 +240,11 @@ fn nested_json_diff(before: &Value, after: &Value) -> Option<Value> {
             }
             Some(Value::Object(changes))
         }
-        _ => Some(change_pair(before.clone(), after.clone())),
+        _ => Some(change_pair(before, after)),
     }
 }
 
-fn change_pair(before: Value, after: Value) -> Value {
+fn change_pair(before: &Value, after: &Value) -> Value {
     json!({"before": before, "after": after})
 }
 

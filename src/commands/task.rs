@@ -292,9 +292,10 @@ impl CliCommand for TaskCancel {
     fn execute(&self, services: &AppServices, tokens: &CommandTokenizer) -> Result<(), AppError> {
         let query = Self::parse_tokens(tokens)?;
         let id = super::required_option_or_pos(query.id, tokens, 0, "id")?;
-        let task = services
-            .gateway()
-            .cancel_task(id, query.reason, query.expected_status)?;
+        let task =
+            services
+                .gateway()
+                .cancel_task(id, query.reason, query.expected_status.as_deref())?;
         render_task_record(tokens, &task)
     }
 }

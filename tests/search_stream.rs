@@ -22,7 +22,7 @@ fn read_request(stream: &mut TcpStream) -> String {
     String::from_utf8(bytes).unwrap()
 }
 
-fn event(kind: &str, data: Value) -> String {
+fn event(kind: &str, data: &Value) -> String {
     format!("event: {kind}\ndata: {data}\n\n")
 }
 
@@ -75,19 +75,19 @@ fn exercise(format: &str, terminal: bool, redirect: bool, structured: bool) {
             "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n"
         )
         .unwrap();
-        let first = event("started", json!({"query":"needle"}));
+        let first = event("started", &json!({"query":"needle"}));
         let batch = event(
             "batch",
-            json!({"kind":"collections","classes":[],"objects":[],"collections":[{
+            &json!({"kind":"collections","classes":[],"objects":[],"collections":[{
             "id":1,"name":"early","description":"fixture","group_id":1,"created_at":"2026-09-22T00:00:00Z","updated_at":"2026-09-22T00:00:00Z","revision":1
         }],"next":"collection-page-2"}),
         );
         let (first, batch) = if structured {
             (
-                event("started", json!({"version":1,"kind":"collection"})),
+                event("started", &json!({"version":1,"kind":"collection"})),
                 event(
                     "result",
-                    json!({"kind":"collection","resource":{"id":1,"name":"early","description":"fixture","group_id":1,"created_at":"2026-09-22T00:00:00Z","updated_at":"2026-09-22T00:00:00Z","revision":1}}),
+                    &json!({"kind":"collection","resource":{"id":1,"name":"early","description":"fixture","group_id":1,"created_at":"2026-09-22T00:00:00Z","updated_at":"2026-09-22T00:00:00Z","revision":1}}),
                 ),
             )
         } else {
@@ -104,7 +104,7 @@ fn exercise(format: &str, terminal: bool, redirect: bool, structured: bool) {
             } else {
                 json!({"query":"needle"})
             };
-            write!(stream, "{}", event("done", done)).unwrap();
+            write!(stream, "{}", event("done", &done)).unwrap();
         }
     });
     let destination = directory.path().join("output.json");

@@ -246,7 +246,7 @@ impl HubuumGateway {
     pub fn user_token_clone(
         &self,
         username: &str,
-        input: CloneTokenInput,
+        input: &CloneTokenInput,
     ) -> Result<CloneTokenOutcome, AppError> {
         let client = self.client();
         let handle = client_call("users.get_by_name", || client.users().get_by_name(username))?;

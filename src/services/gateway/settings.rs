@@ -227,7 +227,7 @@ mod tests {
                         "another-client": {"keep": true},
                         "hubuum-cli": {
                             "version": SETTINGS_VERSION,
-                            "preferences": preferences.clone()
+                            "preferences": preferences
                         }
                     }
                 }),

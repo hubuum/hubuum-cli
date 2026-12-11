@@ -438,7 +438,7 @@ impl WorkflowStep {
                 ..
             } => Ok(Self::Call(WorkflowCallStep {
                 id,
-                call: WorkflowName::new(call.clone())
+                call: WorkflowName::new(call)
                     .map_err(|message| invalid(format!("call target {message}")))?,
                 bindings: validate_bindings(workflow, bindings, inputs, config, prior_step_ids)?,
                 when: validate_optional_expression(workflow, "when", when)?,
@@ -475,7 +475,7 @@ impl WorkflowStep {
                         prior_step_ids,
                     )?,
                     item_name,
-                    call: WorkflowName::new(call.clone())
+                    call: WorkflowName::new(call)
                         .map_err(|message| invalid(format!("call target {message}")))?,
                     bindings: validate_bindings(
                         workflow,

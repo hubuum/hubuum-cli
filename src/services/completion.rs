@@ -481,7 +481,7 @@ impl CompletionStore {
             let records = gateway
                 .historical_view(
                     query_scope,
-                    HistoricalQuery::Timeline(HistoryTimelineOptions::default()),
+                    &HistoricalQuery::Timeline(HistoryTimelineOptions::default()),
                     HistoryPageOptions::default().limit(250)?,
                     PageSelection::All,
                 )?
@@ -803,8 +803,8 @@ impl CompletionStore {
 
         let fetched = spawn_blocking(move || {
             let page = gateway.audit_events(
-                AuditScope::Global,
-                AuditListInput {
+                &AuditScope::Global,
+                &AuditListInput {
                     limit: Some(50.try_into().expect("positive page size")),
                     sort: Some("-occurred_at".to_string()),
                     ..AuditListInput::default()

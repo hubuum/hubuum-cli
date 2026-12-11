@@ -129,7 +129,9 @@ impl CliCommand for AuditList {
             cursor: query.cursor,
             page_selection: PageSelection::from_all(query.all.unwrap_or(false)),
         };
-        let events = services.gateway().audit_events(AuditScope::Global, input)?;
+        let events = services
+            .gateway()
+            .audit_events(&AuditScope::Global, &input)?;
         render_list_page(tokens, &events)
     }
 }
@@ -236,8 +238,8 @@ impl CliCommand for AuditResource {
             query.class.as_deref(),
         )?;
         let events = services.gateway().audit_events(
-            scope,
-            AuditListInput {
+            &scope,
+            &AuditListInput {
                 action: query.action,
                 include_relations: query.include_relations,
                 collection_id: query

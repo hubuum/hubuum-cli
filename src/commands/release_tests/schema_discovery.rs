@@ -3,7 +3,7 @@ use super::*;
 fn class(transport: &MockTransport) {
     let fixture: Value =
         from_str(include_str!("../../../tests/fixtures/object-show.json")).unwrap();
-    respond(transport, fixture["root_class"].clone(), None);
+    respond(transport, &fixture["root_class"], None);
 }
 
 fn task(status: &str) -> Value {
@@ -25,10 +25,10 @@ async fn suggestions_wait_for_success_and_preserve_the_task_id_without_staging()
     for preset in ["strict", "balanced", "expansive"] {
         let transport = MockTransport::default();
         class(&transport);
-        respond(&transport, task("queued"), None);
-        respond(&transport, task("succeeded"), None);
-        respond(&transport, report(preset, "candidate"), None);
-        let rows = output(execute(&transport, &format!("class schema suggest Hosts --preset {preset} --limit 7 --wait --idempotency-key test-profile --output json")).await.unwrap());
+        respond(&transport, &task("queued"), None);
+        respond(&transport, &task("succeeded"), None);
+        respond(&transport, &report(preset, "candidate"), None);
+        let rows = output(&execute(&transport, &format!("class schema suggest Hosts --preset {preset} --limit 7 --wait --idempotency-key test-profile --output json")).await.unwrap());
         assert_eq!(rows["task_id"], 71);
         assert_eq!(rows["options"]["preset"], preset);
         assert_eq!(rows["sample_valid"], true);
@@ -59,9 +59,9 @@ async fn suggestions_wait_for_success_and_preserve_the_task_id_without_staging()
 async fn suggestion_submission_returns_immediately_without_wait() {
     let transport = MockTransport::default();
     class(&transport);
-    respond(&transport, task("queued"), None);
+    respond(&transport, &task("queued"), None);
     let result = output(
-        execute(&transport, "class schema suggest Hosts --output json")
+        &execute(&transport, "class schema suggest Hosts --output json")
             .await
             .unwrap(),
     );
@@ -76,8 +76,8 @@ async fn failed_or_partial_suggestions_never_download_reports() {
     for status in ["failed", "cancelled", "partially_succeeded"] {
         let transport = MockTransport::default();
         class(&transport);
-        respond(&transport, task("queued"), None);
-        respond(&transport, task(status), None);
+        respond(&transport, &task("queued"), None);
+        respond(&transport, &task(status), None);
         let error = execute(&transport, "class schema suggest Hosts --wait")
             .await
             .unwrap_err();
@@ -92,14 +92,14 @@ async fn staging_a_reviewed_suggestion_requires_explicit_policy_and_never_activa
     let transport = MockTransport::default();
     class(&transport);
     let candidate = report("balanced", "candidate");
-    respond(&transport, candidate.clone(), None);
+    respond(&transport, &candidate, None);
     respond(
         &transport,
-        json!({"class_id":9,"revision":2,"status":"staged","validate_schema":true,"json_schema":candidate["schema"],"created_at":AT}),
+        &json!({"class_id":9,"revision":2,"status":"staged","validate_schema":true,"json_schema":candidate["schema"],"created_at":AT}),
         None,
     );
     let result = output(
-        execute(
+        &execute(
             &transport,
             "class schema stage Hosts --from-suggestion 71 --validate true --output json",
         )
@@ -128,7 +128,7 @@ async fn unusable_or_wrong_class_reports_cannot_be_staged() {
         class(&transport);
         let mut candidate = report("strict", status);
         candidate["class_id"] = json!(class_id);
-        respond(&transport, candidate, None);
+        respond(&transport, &candidate, None);
         assert!(execute(
             &transport,
             "class schema stage Hosts --from-suggestion 71 --validate true"

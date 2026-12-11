@@ -22,7 +22,7 @@ fn inventory() -> Value {
 async fn field_discovery_uses_one_bounded_request_for_both_command_names() {
     for command in ["class fields --name Hosts", "object fields --class Hosts"] {
         let transport = MockTransport::default();
-        respond(&transport, inventory(), None);
+        respond(&transport, &inventory(), None);
         let (result, trace) = diagnostics::capture_command(execute(
             &transport,
             &format!("{command} --debug --output json"),
@@ -70,7 +70,7 @@ async fn field_discovery_preserves_pipeline_columns_and_server_sample_bounds() {
     response["effective_sample_limit"] = json!(250);
     response["max_depth"] = json!(0);
     response["include_containers"] = json!(true);
-    respond(&transport, response, None);
+    respond(&transport, &response, None);
     let outcome = execute(
         &transport,
         "class fields Hosts --limit 500 --depth 0 --containers --output json | P Field Count Limit",

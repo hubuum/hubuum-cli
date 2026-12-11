@@ -37,7 +37,7 @@ pub use gateway::{
 pub use gateway::{CredentialActivityInput, CredentialOwner, HydrationOptions};
 pub(crate) use gateway::{CredentialApprovalSource, ProviderCandidate, TaskDiscovery};
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy)]
 pub struct WaitTaskInput {
     pub task: TaskLookupInput,
     pub timeout_secs: Option<u64>,

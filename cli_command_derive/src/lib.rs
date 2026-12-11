@@ -100,7 +100,7 @@ pub fn derive_command_args(input: TokenStream) -> TokenStream {
         // Use the *stripped* names here, exactly as the tokenizer stores them.
         //   opts.short = Some("f"), opts.long = Some("foo")
         let short_str = opts.short.clone();
-        let long_str  = opts.long.clone();
+        let long_str  = opts.long;
 
         // Build matcher on *those* strings:
         let matcher = match (short_str, long_str) {

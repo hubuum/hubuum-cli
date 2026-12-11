@@ -241,6 +241,9 @@ def main():
             authentication = cli("admin", "auth", "show", approve=False)
             assert authentication["group"] == "authentication"
             assert authentication["local_authentication"] == "always_enabled"
+            assert json.loads(cli("admin", "auth", "show", output="jsonl"))["providers"] == authentication["providers"]
+            revision = cli("admin", "auth", "show", "|", "VALUE", "expected_revision", output="text")
+            assert revision.strip() == str(authentication["expected_revision"])
             print("PASS: released server authentication discovery and administration", flush=True)
 
             groups = api("GET", "/api/v1/iam/me/groups", token=token)

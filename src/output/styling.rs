@@ -1,4 +1,4 @@
-use anstyle::{Color as AnsiStyleColor, Effects, Style};
+use anstyle::{Ansi256Color, Color as AnsiStyleColor, Effects, Style};
 use comfy_table::{Attribute, Cell, Color, Table};
 use crossterm::style::force_color_output;
 use hubuum_theme::{paint_style, Theme, ThemeRole};
@@ -115,7 +115,7 @@ impl OutputStyling {
 fn table_color(color: Option<AnsiStyleColor>) -> Color {
     match color {
         None => Color::Reset,
-        Some(AnsiStyleColor::Ansi(color)) => Color::AnsiValue(color as u8),
+        Some(AnsiStyleColor::Ansi(color)) => Color::AnsiValue(Ansi256Color::from(color).index()),
         Some(AnsiStyleColor::Ansi256(color)) => Color::AnsiValue(color.0),
         Some(AnsiStyleColor::Rgb(color)) => Color::Rgb {
             r: color.0,

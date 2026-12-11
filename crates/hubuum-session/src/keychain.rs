@@ -22,13 +22,10 @@ impl Debug for KeychainStore {
 
 impl KeychainStore {
     pub fn new(files: SessionFileStore) -> Result<Self, ApiError> {
-        Self::with_backend(files, native_backend()?)
+        Self::with_backend(files, native_backend()?.as_ref())
     }
 
-    fn with_backend(
-        files: SessionFileStore,
-        backend: Arc<CredentialStore>,
-    ) -> Result<Self, ApiError> {
+    fn with_backend(files: SessionFileStore, backend: &CredentialStore) -> Result<Self, ApiError> {
         // Include the canonical data directory so a different lock file can
         // never control the same credential. Identifiers contain no secrets.
         let directory = files.directory.canonicalize()?;
@@ -119,14 +116,14 @@ fn keychain_error(_error: KeyringError) -> ApiError {
 #[cfg(target_os = "linux")]
 fn native_backend() -> Result<Arc<CredentialStore>, ApiError> {
     dbus_secret_service_keyring_store::Store::new()
-        .map(|store| store as Arc<CredentialStore>)
+        .map(|store| -> Arc<CredentialStore> { store })
         .map_err(keychain_error)
 }
 
 #[cfg(target_os = "macos")]
 fn native_backend() -> Result<Arc<CredentialStore>, ApiError> {
     apple_native_keyring_store::keychain::Store::new()
-        .map(|store| store as Arc<CredentialStore>)
+        .map(|store| -> Arc<CredentialStore> { store })
         .map_err(keychain_error)
 }
 
@@ -183,8 +180,8 @@ mod tests {
                 .save(Some(&session()))
                 .unwrap();
         }
-        let store =
-            KeychainStore::with_backend(files(directory.path(), "alice"), backend.clone()).unwrap();
+        let store = KeychainStore::with_backend(files(directory.path(), "alice"), backend.as_ref())
+            .unwrap();
         assert!(store.lock().unwrap().load().unwrap().is_some());
         assert!(files(directory.path(), "alice")
             .lock()
@@ -202,7 +199,8 @@ mod tests {
         drop(store);
 
         let resumed =
-            KeychainStore::with_backend(files(directory.path(), "alice"), backend).unwrap();
+            KeychainStore::with_backend(files(directory.path(), "alice"), backend.as_ref())
+                .unwrap();
         let mut guard = resumed.lock().unwrap();
         assert!(guard.load().unwrap().is_some());
         guard.save(None).unwrap();
@@ -225,7 +223,7 @@ mod tests {
         let original = read(&path).unwrap();
         let store = KeychainStore::with_backend(
             files(directory.path(), "alice"),
-            mock::Store::new().unwrap(),
+            mock::Store::new().unwrap().as_ref(),
         )
         .unwrap();
         let mut guard = store.lock().unwrap();
@@ -261,7 +259,7 @@ mod tests {
         let original = read(&path).unwrap();
         let store = KeychainStore::with_backend(
             files(directory.path(), "alice"),
-            mock::Store::new().unwrap(),
+            mock::Store::new().unwrap().as_ref(),
         )
         .unwrap();
         let mut guard = store.lock().unwrap();
@@ -284,7 +282,7 @@ mod tests {
             .unwrap();
         let store = KeychainStore::with_backend(
             files(directory.path(), "alice"),
-            mock::Store::new().unwrap(),
+            mock::Store::new().unwrap().as_ref(),
         )
         .unwrap();
         store.entry.set_secret(b"corrupt-secret").unwrap();
@@ -305,8 +303,9 @@ mod tests {
         let two = tempdir().unwrap();
         let backend = mock::Store::new().unwrap();
         let first =
-            KeychainStore::with_backend(files(one.path(), "alice"), backend.clone()).unwrap();
-        let second = KeychainStore::with_backend(files(two.path(), "alice"), backend).unwrap();
+            KeychainStore::with_backend(files(one.path(), "alice"), backend.as_ref()).unwrap();
+        let second =
+            KeychainStore::with_backend(files(two.path(), "alice"), backend.as_ref()).unwrap();
         first.lock().unwrap().save(Some(&session())).unwrap();
         assert!(second.lock().unwrap().load().unwrap().is_none());
         assert!(!one.path().join("sessions.json").exists());

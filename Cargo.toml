@@ -16,6 +16,19 @@ members = [
 ]
 resolver = "2"
 
+# Selected checks from https://github.com/morganlinton/BeautifulRust/tree/main/lints
+# Enable needless_pass_by_value individually from the pedantic group.
+[workspace.lints.clippy]
+as_conversions = "warn"
+cast_possible_truncation = "warn"
+cast_sign_loss = "warn"
+needless_pass_by_value = "warn"
+redundant_clone = "warn"
+rc_buffer = "warn"
+
+[lints]
+workspace = true
+
 [workspace.dependencies]
 hubuum_client = { version = "=0.22.0", default-features = false, features = ["blocking"] }
 

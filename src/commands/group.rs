@@ -510,7 +510,7 @@ impl CliCommand for GroupMemberAdd {
             .add_principal_membership(group, principal)?;
         super::admin::render_structured_value(
             json!({"group_id":group,"principal_id":principal,"action":"added","management":"manual"}),
-            desired_format(tokens)?,
+            response_format(tokens)?,
         )
     }
 }
@@ -543,7 +543,7 @@ impl CliCommand for GroupMemberRemove {
             .remove_principal_membership(group, principal)?;
         super::admin::render_structured_value(
             json!({"group_id":group,"principal_id":principal,"action":"removed","management":"manual"}),
-            desired_format(tokens)?,
+            response_format(tokens)?,
         )
     }
 }

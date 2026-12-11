@@ -631,7 +631,7 @@ impl CommandCatalog {
 
     pub fn render_tree(&self) -> String {
         let mut lines = Vec::new();
-        render_tree_scope(&self.root, String::new(), &mut lines);
+        render_tree_scope(&self.root, "", &mut lines);
         lines.join("\n")
     }
 
@@ -1256,14 +1256,14 @@ impl OptionSpec {
     }
 }
 
-fn render_tree_scope(scope: &ScopeSpec, prefix: String, lines: &mut Vec<String>) {
+fn render_tree_scope(scope: &ScopeSpec, prefix: &str, lines: &mut Vec<String>) {
     for command in scope.commands.keys() {
         lines.push(format!("{prefix}{command}"));
     }
 
     for (name, nested) in &scope.scopes {
         lines.push(format!("{prefix}{name}"));
-        render_tree_scope(nested, format!("{prefix}{name} "), lines);
+        render_tree_scope(nested, &format!("{prefix}{name} "), lines);
     }
 }
 

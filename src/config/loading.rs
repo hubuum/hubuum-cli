@@ -84,7 +84,8 @@ pub fn load_config(cli_config_path: Option<PathBuf>) -> Result<AppConfig, Config
         .set_default("server.ssl_validation", Defaults::SERVER_SSL_VALIDATION)?
         .set_default(
             "server.max_response_body_bytes",
-            Defaults::max_response_body_bytes().get() as u64,
+            u64::try_from(Defaults::max_response_body_bytes().get())
+                .expect("default body limit fits in u64"),
         )?
         .set_default("server.api_version", Defaults::API_VERSION)?
         .set_default("server.username", Defaults::USER_USERNAME)?

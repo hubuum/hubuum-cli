@@ -159,16 +159,16 @@ fn apply_semantic_stage(
         }
         PipeStage::Head { count, offset } => limit_envelope(envelope, *count, *offset, false),
         PipeStage::Tail(count) => limit_envelope(envelope, *count, 0, true),
-        PipeStage::Count => count_envelope(envelope),
+        PipeStage::Count => count_envelope(&envelope),
         PipeStage::SortLines { descending } => sort_whole_envelope(envelope, *descending),
         PipeStage::Columns(columns) => project_envelope(envelope, columns),
         PipeStage::SortColumns(spec) => sort_columns_envelope(envelope, spec),
         PipeStage::Distinct(spec) => distinct_envelope(envelope, spec),
         PipeStage::Group(keys) => group_envelope(envelope, keys),
         PipeStage::Aggregate(request) => aggregate_envelope(envelope, request),
-        PipeStage::CollapseGroups => collapse_groups(envelope),
+        PipeStage::CollapseGroups => collapse_groups(&envelope),
         PipeStage::Unroll(selector) => unroll_envelope(envelope, selector, None),
         PipeStage::Jq(expression) => jq_envelope(envelope, expression),
-        PipeStage::Value(selector) => value_envelope(envelope, selector),
+        PipeStage::Value(selector) => value_envelope(&envelope, selector),
     }
 }

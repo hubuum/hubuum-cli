@@ -2,13 +2,45 @@
 
 ## Unreleased: client 0.22.0 and server v0.0.25
 
-On 2026-12-11, the workspace tests and pinned live backup/restore integration
-passed on macOS ARM64 with Docker. The test used the published server image
-`ghcr.io/hubuum/hubuum-server@sha256:914bb2feb7b3dbcb29d611b65e42c0f56e5b9a576b1f05ffe63c6d8d185d7888`
-and the pinned PostgreSQL 19 fixture. It exercised authentication discovery and
-administrator inspection, password sessions and refresh, runtime settings,
-delegated integrations, and backup/restore. It did not repeat an external
-provider browser sign-in against the released server.
+On 2026-12-12, a local macOS ARM64 release build passed **54/54** provider
+checks against the published Hubuum server image
+`ghcr.io/hubuum/hubuum-server@sha256:914bb2feb7b3dbcb29d611b65e42c0f56e5b9a576b1f05ffe63c6d8d185d7888`.
+The [sanitized results](assets/authentication-v0.0.25.json) include the binary
+and controller hashes, server source, contract and fixture pins, and individual
+checks. The build included local changes on top of `08aa34c8`. These results
+apply to that binary. Hosted CI and any subsequently published CLI binary
+require separate verification.
+
+| Provider fixture | Passed | Coverage |
+| --- | ---: | --- |
+| LDAPS | 10 | Password approval and local recovery |
+| Keycloak ID token | 15 | Browser login, group claims and fresh approval |
+| Keycloak UserInfo | 15 | Browser login, group claims and fresh approval |
+| Synthetic OAuth | 14 | JSON profile mapping and explicit refusal of unsupported fresh approval |
+
+All four profiles exercised activation, restart, renewal and provider
+disable/re-enable with PostgreSQL 18.6. Browser checks used a local launch
+hook and a test driver. No personal GitHub account was used.
+The separate pinned backup/restore suite passed with PostgreSQL 19, including
+authentication discovery, JSON Lines output, pipeline field selection, runtime
+settings and delegated integrations.
+
+To repeat the provider checks, check out the server commit specified by
+`accepted_server_source` in `tests/fixtures/authentication/release.json`.
+Set `SERVER_SOURCE` to that checkout and `SERVER_IMAGE` to the full digest
+reference above. With Docker running, use the following commands.
+
+```sh
+cargo build --release --locked
+docker pull "$SERVER_IMAGE"
+for profile in ldap id_token userinfo oauth
+do
+    python3 -B tests/integration/authentication.py \
+        --server-source "$SERVER_SOURCE" --image "$SERVER_IMAGE" \
+        --binary target/release/hubuum-cli --profile "$profile" \
+        --evidence "target/authentication/$profile" || exit 1
+done
+```
 
 Hubuum CLI, `hubuum_client`, and the Hubuum server are versioned independently.
 Each CLI release pins a `hubuum_client` version; that client library declares

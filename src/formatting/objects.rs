@@ -78,6 +78,10 @@ fn human_readable_bytes(size: usize) -> String {
     }
 
     let units = ["KB", "MB", "GB", "TB"];
+    #[expect(
+        clippy::as_conversions,
+        reason = "human-readable byte counts are rounded for display"
+    )]
     let mut value = size as f64;
 
     for unit in units {

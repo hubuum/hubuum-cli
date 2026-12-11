@@ -123,7 +123,7 @@ impl ProviderCandidate {
             }
             file.take(MAX_INPUT + 1).read_to_end(&mut bytes)?;
         }
-        if bytes.len() as u64 > MAX_INPUT {
+        if bytes.len() > usize::try_from(MAX_INPUT).expect("1 MiB fits in usize") {
             return Err(invalid_input());
         }
         Self::parse(&bytes)
