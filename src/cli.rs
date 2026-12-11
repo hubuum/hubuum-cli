@@ -79,6 +79,13 @@ pub fn build_cli() -> Command {
                 .help("Select an immutable provider ID from auth methods (or local)"),
         )
         .arg(
+            Arg::new("browser_origin")
+                .long("browser-origin")
+                .value_name("ORIGIN")
+                .env("HUBUUM_CLI__SERVER__BROWSER_ORIGIN")
+                .help("Public HTTPS origin for browser authentication when the API address differs"),
+        )
+        .arg(
             Arg::new("no_browser")
                 .long("no-browser")
                 .action(ArgAction::SetTrue)
@@ -451,6 +458,7 @@ fn is_global_option_with_value(arg: &str) -> bool {
             | "--session-storage"
             | "--approval-password-file"
             | "--auth-provider"
+            | "--browser-origin"
             | "--ca-file"
             | "--cache-time"
             | "--cache-size"
@@ -538,6 +546,9 @@ pub fn update_config_from_cli(config: &mut AppConfig, matches: &ArgMatches) {
     }
     if let Some(no_browser) = get_command_line_value::<bool>(matches, "no_browser") {
         config.server.no_browser = *no_browser;
+    }
+    if let Some(origin) = get_command_line_value::<String>(matches, "browser_origin") {
+        config.server.browser_origin = Some(origin.clone());
     }
     if let Some(path) = get_command_line_value::<String>(matches, "ca_file") {
         config.server.ca_file = Some(PathBuf::from(path));
@@ -1003,6 +1014,8 @@ mod tests {
                 "--auth-provider",
                 "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa",
                 "--no-browser",
+                "--browser-origin",
+                "https://login.example.com",
                 "--ca-file",
                 "/public/ca.pem",
                 "auth",
@@ -1020,6 +1033,10 @@ mod tests {
             "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa"
         );
         assert!(config.server.no_browser);
+        assert_eq!(
+            config.server.browser_origin.as_deref(),
+            Some("https://login.example.com")
+        );
         assert_eq!(
             config.server.ca_file.unwrap(),
             std::path::PathBuf::from("/public/ca.pem")

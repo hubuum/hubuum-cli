@@ -138,6 +138,13 @@ pub(super) const CONFIG_KEYS: &[ConfigKeyDescriptor] = &[
         sensitive: false,
     },
     ConfigKeyDescriptor {
+        key: "server.browser_origin",
+        cli_arg: Some("browser_origin"),
+        env_var: "HUBUUM_CLI__SERVER__BROWSER_ORIGIN",
+        value_kind: ConfigValueKind::String,
+        sensitive: false,
+    },
+    ConfigKeyDescriptor {
         key: "server.no_browser",
         cli_arg: Some("no_browser"),
         env_var: "HUBUUM_CLI__SERVER__NO_BROWSER",

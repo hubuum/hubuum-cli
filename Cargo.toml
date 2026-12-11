@@ -17,11 +17,11 @@ members = [
 resolver = "2"
 
 [workspace.dependencies]
-hubuum_client = { git = "https://github.com/hubuum/hubuum-client-rust", rev = "080f2478dc48afcf9d5e7b049b5fecdc1149f1fd", version = "=0.21.0", default-features = false, features = ["blocking"] }
+hubuum_client = { version = "=0.22.0", default-features = false, features = ["blocking"] }
 
 [package.metadata.hubuum]
-server-version = "0.0.22"
-server-image = "ghcr.io/hubuum/hubuum-server@sha256:71ff4090eac071f23ae59f7265dc07165939d42771a73d1d291defa023b4964b"
+server-version = "0.0.25"
+server-image = "ghcr.io/hubuum/hubuum-server@sha256:914bb2feb7b3dbcb29d611b65e42c0f56e5b9a576b1f05ffe63c6d8d185d7888"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
@@ -53,13 +53,13 @@ hubuum_client = { workspace = true }
 rpassword = "7"
 rand = "0"
 jqesque = "0.1"
-json-patch = "4"
+json-patch = "5"
 jsonpath-rust = "1"
 smooth-json = "0"
 serial_test = "4.0"
 strum = { version = "0.28", features = ["derive", "strum_macros"] }
 async-trait = "0.1"
-reedline = "0.52"
+reedline = "0.53"
 tokio = { version = "1", features = [
     "fs",
     "macros",
@@ -73,13 +73,13 @@ crossterm = "0.29"
 toml = "1"
 tempfile = "3"
 [target.'cfg(target_os = "linux")'.dev-dependencies]
-dbus-secret-service-keyring-store = { version = "=1.0.1", features = ["crypto-rust", "vendored"] }
+dbus-secret-service-keyring-store = { version = "=1.1.0", features = ["crypto-rust", "vendored"] }
 
 [target.'cfg(target_os = "macos")'.dev-dependencies]
-apple-native-keyring-store = { version = "=1.0.2", features = ["keychain"] }
+apple-native-keyring-store = { version = "=1.0.3", features = ["keychain"] }
 
 [dev-dependencies]
-keyring-core = "=1.0.1"
+keyring-core = "=1.1.0"
 assert_cmd = "2"
 portable-pty = "0.9"
 predicates = "3"

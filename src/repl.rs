@@ -124,7 +124,7 @@ fn run_thread(
                 }
             }
             Signal::CtrlD => break,
-            Signal::CtrlC => {
+            Signal::CtrlC(_) => {
                 clear_pending_pagination(&session);
                 continue;
             }

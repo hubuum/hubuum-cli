@@ -80,7 +80,7 @@ and clears only its matching saved family, preserving a newer login from another
 process. Explicit token-file configuration is reported without reading the file;
 use token revoke commands to revoke PATs and service tokens.
 
-The CLI uses the server v0.0.22 `/api/v1/auth` contract. Password login creates
+The CLI targets the server v0.0.25 `/api/v1/auth` contract. Password login creates
 an automatically rotating session with client ID `hubuum-cli`.
 
 With the default file storage, the CLI saves the access and refresh credentials and their
@@ -185,14 +185,9 @@ CLI entry using the platform's keychain manager. Local deletion does not revoke
 the server session. Selecting `file` again explicitly returns to file storage;
 keychain credentials are not exported back into the plaintext cache.
 
-## Authentication project candidate
+## Browser authentication
 
-The `project/auth-support` branch additionally consumes the accepted immutable
-Rust SDK auth candidate. Server/SDK/fixture pins are recorded in
-[authentication-project-source.json](authentication-project-source.json). The
-released v0.0.22 compatibility target stays pinned. These additions require the
-accepted auth project server and are not a stable GitHub qualification claim.
-Stable promotion requires a released SDK and the separate reviewed milestone.
+Browser authentication and provider administration require server v0.0.25.
 
 Discover without logging in, then choose an immutable ID (names are display
 metadata):
@@ -210,6 +205,12 @@ the CLI. Unknown versions and unsupported capabilities never trigger automatic
 password fallback. Existing local/LDAP `--identity-scope`, PAT injection, and
 file/keychain/memory storage remain supported. Explicit `--auth-provider local`
 or an LDAP ID uses the generic credentials interaction.
+
+When the API address differs from the browser-facing address, set
+`--browser-origin https://login.example.com` or `server.browser_origin` to the
+trusted public origin. It must be HTTPS, except for loopback development, and
+must not include a path. This origin must match the server's public browser
+configuration.
 
 Polling is SDK-owned, caller driven, honors backoff/Retry-After and stops on a
 terminal state or expiry. Ctrl-C cancels the pending interaction and attempts
@@ -299,6 +300,10 @@ omission of `configuration.bind_password` keeps its encrypted value; explicit nu
 clears it. An enabled LDAP input also includes client-only `verification` with
 `username` and `password`, used only for its actual test sign-in. Deployment LDAP
 selection/adoption follows the SDK/server ownership rules.
+
+When assigning an LDAP `bind_password_ref` or browser credential `reference`,
+include the acting local administrator's current password as `admin_password` in
+the protected candidate JSON. It is write-only and is not included in output.
 
 The CLI reports new immutable provider IDs and exact public callback URLs before
 test sign-in so the upstream client can be registered. A preview issues no

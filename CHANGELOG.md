@@ -10,7 +10,7 @@
 
 ### Added
 
-- Project-only typed provider discovery, browser/remote-browser login, SDK-owned
+- Typed provider discovery, browser/remote-browser login, SDK-owned
   polling and exact-family cancellation/response-loss cleanup, with existing
   file/keychain/memory session storage and serialized renewal.
 - Runtime LDAP/OIDC/OAuth complete-state configuration from protected files or
@@ -21,6 +21,9 @@
   Provider-managed groups stay read-only and local authentication stays enabled.
 - Additional verified root CA configuration and an explicit portable profile
   directory (`HUBUUM_CLI_PROFILE_DIR`) for separate configuration/filesystem state.
+- Configure a separate trusted public browser origin for an internal API address,
+  and provide a local administrator password in protected candidate input when
+  assigning deployment-managed provider secret references.
 
 ### Changed
 
@@ -29,10 +32,13 @@
   an existing session, protected credential configuration, or a token file.
   Noninteractive browser login requires explicit `--auth-provider` and
   `--no-browser`; unsupported capabilities never trigger password fallback.
-- The auth project pins the accepted Rust SDK Git revision for qualification.
-  The declared v0.0.22 compatibility target stays pinned; project features need
-  the separately accepted auth server candidate. A released SDK is required
-  before stable CLI promotion.
+- **Breaking server upgrade:** the CLI now uses published `hubuum_client` 0.22.0
+  and targets Hubuum server v0.0.25. Back up the database and configuration,
+  stop all API and worker replicas, apply the server's offline migrations and
+  reconcile role grants before starting matching binaries. See the
+  [server upgrade instructions](https://hubuum.github.io/hubuum/v0.0.25/security_candidates/#upgrade-and-recovery).
+- Update Rust dependencies, GitHub Actions, the builder image, and the disposable
+  PostgreSQL integration fixture.
 
 <!-- markdownlint-disable-next-line MD033 -->
 <span id="v0-0-23"></span>

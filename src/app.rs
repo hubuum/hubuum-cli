@@ -12,8 +12,9 @@ use std::time::Duration;
 use crate::diagnostics::{self, client_call, spawn_blocking};
 use clap::ArgMatches;
 use hubuum_client::{
-    blocking::Client as BlockingClient, ApiError, Authenticated, AuthenticationInteractionRequest,
-    AuthenticationNext, BaseUrl, Credentials, SessionClientId, Token, Unauthenticated,
+    blocking::Client as BlockingClient, ApiError, Authenticated, AuthenticationBrowserOrigin,
+    AuthenticationInteractionRequest, AuthenticationNext, BaseUrl, Credentials, SessionClientId,
+    Token, Unauthenticated,
 };
 use log::debug;
 use rpassword::prompt_password;
@@ -182,6 +183,9 @@ fn build_client_with_timeout(
         .user_agent(format!("hubuum-cli/{}", crate::build_info::VERSION));
     if let Some(timeout) = timeout {
         builder = builder.timeout(timeout);
+    }
+    if let Some(origin) = &config.server.browser_origin {
+        builder = builder.authentication_browser_origin(AuthenticationBrowserOrigin::new(origin)?);
     }
     builder.build().map_err(AppError::from)
 }
@@ -658,10 +662,21 @@ mod tests {
 
     use tempfile::tempdir;
 
-    use super::{probe_server, try_server_configs, BearerTokenFile, ServerPorts};
+    use super::{build_client, probe_server, try_server_configs, BearerTokenFile, ServerPorts};
     use crate::config::AppConfig;
     use crate::defaults::Defaults;
     use crate::models::Protocol;
+
+    #[test]
+    fn browser_origin_is_validated_when_building_the_client() {
+        let mut config = AppConfig::default();
+        config.server.browser_origin = Some("https://login.example.com".into());
+        assert!(build_client(&config).is_ok());
+        config.server.browser_origin = Some("http://login.example.com".into());
+        assert!(build_client(&config).is_err());
+        config.server.browser_origin = Some("https://login.example.com/path".into());
+        assert!(build_client(&config).is_err());
+    }
 
     #[test]
     fn default_server_ports_prefer_https_then_legacy_port() {

@@ -212,6 +212,8 @@ pub struct ServerConfig {
     #[serde(default)]
     pub auth_provider: Option<AuthenticationProviderId>,
     #[serde(default)]
+    pub browser_origin: Option<String>,
+    #[serde(default)]
     pub no_browser: bool,
     #[serde(default)]
     pub ca_file: Option<PathBuf>,
@@ -292,6 +294,7 @@ impl Default for AppConfig {
                 api_version: Defaults::API_VERSION.to_string(),
                 identity_scope: None,
                 auth_provider: None,
+                browser_origin: None,
                 no_browser: false,
                 ca_file: None,
                 username: Defaults::USER_USERNAME.to_string(),

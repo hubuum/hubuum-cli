@@ -27,11 +27,12 @@ SPEC.loader.exec_module(policy)
 
 
 class AuthenticationPinsTests(unittest.TestCase):
-    def test_native_client_consumes_the_accepted_sdk_and_shared_vectors(self):
+    def test_native_client_uses_published_sdk_and_retains_shared_vectors(self):
         source = json.loads((ROOT / "docs/authentication-project-source.json").read_text())
         manifest = tomllib.loads((ROOT / "Cargo.toml").read_text())
         sdk = manifest["workspace"]["dependencies"]["hubuum_client"]
-        self.assertEqual(sdk["rev"], source["accepted_sdk_commit"])
+        self.assertEqual(sdk["version"], "=0.22.0")
+        self.assertNotIn("git", sdk)
         fixture = ROOT / "tests/fixtures/authentication/fixtures.json"
         self.assertEqual(hashlib.sha256(fixture.read_bytes()).hexdigest(), source["source_fixture_sha256"])
         self.assertEqual(len(json.loads(fixture.read_text())["cases"]), source["source_fixture_cases"])

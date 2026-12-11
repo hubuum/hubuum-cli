@@ -14,6 +14,7 @@ use serde_json::{json, Map, Value};
 
 use super::{credential_approvals::send_approved, HubuumGateway};
 use crate::authentication::InteractionDriver;
+use crate::config::get_config;
 use crate::diagnostics::client_call;
 use crate::errors::AppError;
 
@@ -38,6 +39,7 @@ enum CandidateFile {
         providers: Vec<ProviderFile>,
         #[serde(default)]
         release_ownership: bool,
+        admin_password: Option<String>,
     },
 }
 
@@ -132,6 +134,7 @@ impl ProviderCandidate {
             expected_revision,
             providers,
             release_ownership,
+            admin_password,
         } = serde_json::from_slice(bytes).map_err(|_| invalid_input())?;
         let mut updates = Vec::new();
         let mut verification = Vec::new();
@@ -145,6 +148,9 @@ impl ProviderCandidate {
         let mut request = SecurityCandidateRequest::authentication(expected_revision, updates);
         if release_ownership {
             request = request.release_ownership();
+        }
+        if let Some(password) = admin_password {
+            request = request.with_admin_password(password)?;
         }
         Ok(Self {
             request,
@@ -255,7 +261,7 @@ impl HubuumGateway {
         })?;
         let providers = state.providers().iter().map(|provider| {
             let definition = provider.runtime_definition.as_ref().map(|definition| definition.iter().filter(|(key,_)| matches!(key.as_str(),
-                "scope"|"url"|"bind_dn"|"user_base_dn"|"user_filter"|"subject_attribute"|"group_attributes"|"group_rules"|"issuer"|"client_id"|"client_authentication"|"scopes"|"signing_algorithms"|"retain_refresh_tokens"|"membership"|"admission"|"profile"|"authorization_endpoint"|"token_endpoint"|"profile_endpoint"|"subject_pointer"|"subject_type"|"name_pointer"
+                "scope"|"url"|"bind_dn"|"user_base_dn"|"user_filter"|"subject_attribute"|"group_attributes"|"group_rules"|"issuer"|"client_id"|"client_authentication"|"scopes"|"signing_algorithms"|"retain_refresh_tokens"|"membership"|"admission"|"delegated_bearer"|"profile"|"authorization_endpoint"|"token_endpoint"|"profile_endpoint"|"subject_pointer"|"subject_type"|"name_pointer"
             )).map(|(key,value)|(key.clone(),value.clone())).collect::<Map<_,_>>());
             json!({"provider_id":provider.provider_id,"name":provider.name,"kind":provider.kind,"source":provider.source,"enabled":provider.enabled,
                 "definition_mutable":provider.definition_mutable,"credential_configured":provider.credential_configured,"available":provider.available,"definition":definition,
@@ -290,9 +296,15 @@ impl HubuumGateway {
                 provider.kind,
                 AuthenticationProviderKind::Oidc | AuthenticationProviderKind::Oauth
             ) {
+                let config = get_config();
+                let origin = config
+                    .server
+                    .browser_origin
+                    .as_deref()
+                    .unwrap_or_else(|| client.base_url().as_str())
+                    .trim_end_matches('/');
                 eprintln!(
-                    "Register callback: {}api/v1/auth/callbacks/{}",
-                    client.base_url().as_str(),
+                    "Register callback: {origin}/api/v1/auth/callbacks/{}",
                     provider.provider_id.as_str()
                 );
             }
@@ -379,10 +391,21 @@ mod tests {
         let configuration = match kind {
             "ldap" => json!({"url":"ldaps://directory.example","bind_password":"private-password"}),
             "oidc" => {
-                json!({"issuer":"https://issuer.example","credential":{"action":"replace","value":"private-client-secret"}})
+                json!({"issuer":"https://issuer.example","client_id":"hubuum",
+                    "client_authentication":"client_secret_basic","scopes":["openid"],
+                    "signing_algorithms":["RS256"],
+                    "membership":{"mode":"local_only","refresh_interval_seconds":300,"max_stale_seconds":900},
+                    "admission":{"mode":"provision_without_grants"},
+                    "credential":{"action":"replace","value":"private-client-secret"}})
             }
             _ => {
-                json!({"authorization_endpoint":"https://issuer.example/auth","token_endpoint":"https://issuer.example/token","profile_endpoint":"https://issuer.example/me","credential":{"action":"replace","value":"private-client-secret"}})
+                json!({"profile":"json_user","authorization_endpoint":"https://issuer.example/auth",
+                    "token_endpoint":"https://issuer.example/token","profile_endpoint":"https://issuer.example/me",
+                    "client_id":"hubuum","client_authentication":"client_secret_basic","scopes":["identity"],
+                    "subject_pointer":"/id","subject_type":"string","name_pointer":"/name",
+                    "membership":{"mode":"local_only","refresh_interval_seconds":300,"max_stale_seconds":900},
+                    "admission":{"mode":"provision_without_grants"},
+                    "credential":{"action":"replace","value":"private-client-secret"}})
             }
         };
         json!({"group":"authentication","expected_revision":7,"providers":[{"name":"employees","kind":kind,"enabled":enabled,"configuration":configuration}]})
@@ -412,6 +435,7 @@ mod tests {
             if clear {
                 config.insert("bind_password".into(), Value::Null);
             }
+
             let plan = ProviderCandidate::parse(&serde_json::to_vec(&value).unwrap()).unwrap();
             let payload = serde_json::to_value(plan.request).unwrap();
             assert_eq!(
@@ -419,6 +443,17 @@ mod tests {
                 clear.then_some(&Value::Null)
             );
         }
+    }
+
+    #[test]
+    fn administrator_password_is_sent_only_when_supplied() {
+        let mut value = input("oidc", false);
+        value["admin_password"] = json!("local-admin-secret");
+        value["providers"][0]["configuration"]["credential"] =
+            json!({"action":"reference","alias":"provider-secret"});
+        let plan = ProviderCandidate::parse(&serde_json::to_vec(&value).unwrap()).unwrap();
+        let payload = serde_json::to_value(plan.request).unwrap();
+        assert_eq!(payload["admin_password"], "local-admin-secret");
     }
 
     #[test]

@@ -1,5 +1,15 @@
 # Compatibility evidence and history
 
+## Unreleased: client 0.22.0 and server v0.0.25
+
+On 2026-12-11, the workspace tests and pinned live backup/restore integration
+passed on macOS ARM64 with Docker. The test used the published server image
+`ghcr.io/hubuum/hubuum-server@sha256:914bb2feb7b3dbcb29d611b65e42c0f56e5b9a576b1f05ffe63c6d8d185d7888`
+and the pinned PostgreSQL 19 fixture. It exercised authentication discovery and
+administrator inspection, password sessions and refresh, runtime settings,
+delegated integrations, and backup/restore. It did not repeat an external
+provider browser sign-in against the released server.
+
 Hubuum CLI, `hubuum_client`, and the Hubuum server are versioned independently.
 Each CLI release pins a `hubuum_client` version; that client library declares
 and reproducibly tests its Hubuum server target. CLI v0.0.23 uses
