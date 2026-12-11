@@ -8,6 +8,9 @@ The CLI inherits this compatibility target from its client dependency and runs
 its own integration checks against the same pinned server. Command availability
 against other server versions is not guaranteed.
 
+<!-- markdownlint-disable-next-line MD033 -->
+<span id="authentication-project-candidate"></span>
+
 ## Unreleased authentication upgrade
 
 The unreleased CLI uses published `hubuum_client` 0.22.0 and targets server

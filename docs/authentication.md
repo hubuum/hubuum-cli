@@ -185,6 +185,9 @@ CLI entry using the platform's keychain manager. Local deletion does not revoke
 the server session. Selecting `file` again explicitly returns to file storage;
 keychain credentials are not exported back into the plaintext cache.
 
+<!-- markdownlint-disable-next-line MD033 -->
+<span id="authentication-project-candidate"></span>
+
 ## Browser authentication
 
 Browser authentication and provider administration require server v0.0.25.
