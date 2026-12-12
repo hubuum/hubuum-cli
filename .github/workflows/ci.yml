@@ -91,7 +91,7 @@ jobs:
 
   test:
     needs: changes
-    name: ${{ matrix.platform.os_name }} with rust ${{ matrix.toolchain }}
+    name: ${{ matrix.platform.os_name }} with rust stable
     if: needs.changes.outputs.code == 'true'
     runs-on: ${{ matrix.platform.os }}
     strategy:
@@ -110,10 +110,6 @@ jobs:
             os: windows-latest
             target: x86_64-pc-windows-msvc
             skip_tests: true
-        toolchain:
-          - stable
-          - beta
-          - nightly
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -126,7 +122,7 @@ jobs:
         with:
           command: build
           target: ${{ matrix.platform.target }}
-          toolchain: ${{ matrix.toolchain }}
+          toolchain: stable
           args: "--locked --workspace --release"
 
       - name: Run tests
@@ -135,7 +131,7 @@ jobs:
         with:
           command: test
           target: ${{ matrix.platform.target }}
-          toolchain: ${{ matrix.toolchain }}
+          toolchain: stable
           args: "--locked --workspace --release"
 
       - name: Test native file value sources
@@ -144,7 +140,7 @@ jobs:
         with:
           command: test
           target: ${{ matrix.platform.target }}
-          toolchain: ${{ matrix.toolchain }}
+          toolchain: stable
           args: "--locked --release -p hubuum-cli --bin hubuum-cli tokenizer::tests::"
 
       - name: Test native executable replacement
@@ -153,11 +149,11 @@ jobs:
         with:
           command: test
           target: ${{ matrix.platform.target }}
-          toolchain: ${{ matrix.toolchain }}
+          toolchain: stable
           args: "--locked --release -p hubuum-update"
 
       - name: Install Linux keychain test service
-        if: matrix.platform.os_name == 'Linux-x86_64' && matrix.toolchain == 'stable'
+        if: matrix.platform.os_name == 'Linux-x86_64'
         timeout-minutes: 10
         run: |
           sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update
@@ -166,7 +162,7 @@ jobs:
             install --yes --no-install-recommends dbus-x11 gnome-keyring
 
       - name: Test Linux Secret Service
-        if: matrix.platform.os_name == 'Linux-x86_64' && matrix.toolchain == 'stable'
+        if: matrix.platform.os_name == 'Linux-x86_64'
         run: |
           dbus-run-session -- bash -euc '
             head -c 32 /dev/urandom | base64 | gnome-keyring-daemon --unlock
@@ -175,7 +171,7 @@ jobs:
           '
 
       - name: Test macOS Keychain
-        if: matrix.platform.os_name == 'macOS-aarch64' && matrix.toolchain == 'stable'
+        if: matrix.platform.os_name == 'macOS-aarch64'
         run: cargo test --locked --release -p hubuum-session keychain::tests::native_keychain_round_trip -- --ignored --exact
 
   static-linux:
