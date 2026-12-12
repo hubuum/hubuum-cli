@@ -1,0 +1,117 @@
+{
+  "date": "2026-12-12",
+  "cli_platform": "darwin/arm64",
+  "build": "cargo build --release --locked",
+  "cli_source_commit": "08aa34c87762ac9347a098fd9530d0b5854fa25e",
+  "cli_source_dirty": true,
+  "binary_sha256": "87b7c22e4736168c81b7f409c5678c06d47d33a3d8130f0fcd5c79ddb7d76ac8",
+  "controller_sha256": "e0a9f8c4da778798299dc45a26a73e758fca4f5de641e752e465a26d24af312a",
+  "source": {
+    "server_version": "0.0.25",
+    "server_image": "ghcr.io/hubuum/hubuum-server@sha256:914bb2feb7b3dbcb29d611b65e42c0f56e5b9a576b1f05ffe63c6d8d185d7888",
+    "accepted_server_source": "ccf4f8456f24f6136286e82cda30fddfa3981a5a",
+    "source_openapi_sha256": "4098983c0e86375a41d8c5e0f922c90e569bb7590a8ff2b5ac52a5acb93ea6f9",
+    "source_fixture_sha256": "2d5a05cab9b8dbeb9754c7dddb2397127391a0b67d7d6d29a24fa194e115888b",
+    "source_fixture_cases": 48,
+    "source_live_fixture_sha256": {
+      "tests/python/integration/__init__.py": "9b2ca0b32cc3b595848682e6ced8e87a76f93e029c434b56ec733f8edef06357",
+      "tests/python/integration/auth_transport.py": "42bf0d1d6857e25ca0bf709ec1f76a8228473bcee55f1c233ef8d082b58d9285",
+      "tests/python/integration/keycloak.py": "da0b8b91d62773bb6c2b3fb46d7d073de1da46cbb7319cdbbdbbf0cc80d30189",
+      "tests/python/integration/oauth.py": "a4437b7a482a72c489c8c9fe3c797baed8df46e42febaf2ac5c82a934f15e99c"
+    },
+    "sdk_version": "0.22.0"
+  },
+  "server_image": {
+    "manifest": "ghcr.io/hubuum/hubuum-server@sha256:914bb2feb7b3dbcb29d611b65e42c0f56e5b9a576b1f05ffe63c6d8d185d7888",
+    "docker_image_id": "sha256:914bb2feb7b3dbcb29d611b65e42c0f56e5b9a576b1f05ffe63c6d8d185d7888",
+    "platform": "linux/arm64"
+  },
+  "database": "postgres:18.6@sha256:5a5a84b19854a9ffaa54082c166ff4ec27473a361e496e5ea167f298f2da9722",
+  "keycloak": "quay.io/keycloak/keycloak:26.8.2@sha256:c68e286cacd87b942ac1939a0a1481461109d6acd3a57dc496969a319a76bbf0",
+  "ldap": "ghcr.io/rroemhild/docker-test-openldap@sha256:3470e15c60119a1c0392cc162cdce71edfb42b55affdc69da574012f956317cd",
+  "checks_passed": 54,
+  "profiles": [
+    {
+      "profile": "ldap",
+      "report_sha256": "dc742994f4f3a17e4e61f147c4587c3275cebeee468fa17c3893e13104f922bc",
+      "checks_passed": 10,
+      "checks": [
+        "local administrator uses ordinary persisted session before runtime setup",
+        "runtime candidate preview leaves six identity/session tables unchanged",
+        "write-only encrypted runtime configuration activates with exact fresh local approval",
+        "provider CLI login installs an ordinary persisted session",
+        "process restart and due renewal preserve principal/family and rotate access",
+        "immutable external principal supports manual grants and managed groups stay read-only",
+        "LDAP password freshness approves the exact current-principal credential operation",
+        "stale desired revision fails without replay or approval downgrade",
+        "runtime disable/re-enable keeps encrypted credentials, immutable identity and local recovery",
+        "local recovery remains available after LDAP runtime lifecycle"
+      ]
+    },
+    {
+      "profile": "id_token",
+      "report_sha256": "528b7197cf8e9d0b7e3a8020bd996e0e4c9ab5f401508474a21fa898c7a950a1",
+      "checks_passed": 15,
+      "checks": [
+        "local administrator uses ordinary persisted session before runtime setup",
+        "runtime candidate preview leaves six identity/session tables unchanged",
+        "write-only encrypted runtime configuration activates with exact fresh local approval",
+        "provider CLI login installs an ordinary persisted session",
+        "process restart and due renewal preserve principal/family and rotate access",
+        "immutable external principal supports manual grants and managed groups stay read-only",
+        "OIDC exact-operation fresh approval targets the current immutable principal",
+        "external session logout clears the matching persisted family",
+        "browser denial is terminal and does not persist a session",
+        "Ctrl-C cancels the pending remote-browser interaction with exact cleanup",
+        "noninteractive commands require explicit remote completion and never launch a browser",
+        "local terminal browser hook receives only the public URL and no Hubuum environment",
+        "stale desired revision fails without replay or approval downgrade",
+        "runtime disable/re-enable keeps encrypted credentials, immutable identity and local recovery",
+        "local recovery remains available after provider activation and cancellation"
+      ]
+    },
+    {
+      "profile": "userinfo",
+      "report_sha256": "1d617b5e09f1413019948e6aa7c4fcf148cd8b339881bc22194cf42d04925c0f",
+      "checks_passed": 15,
+      "checks": [
+        "local administrator uses ordinary persisted session before runtime setup",
+        "runtime candidate preview leaves six identity/session tables unchanged",
+        "write-only encrypted runtime configuration activates with exact fresh local approval",
+        "provider CLI login installs an ordinary persisted session",
+        "process restart and due renewal preserve principal/family and rotate access",
+        "immutable external principal supports manual grants and managed groups stay read-only",
+        "OIDC exact-operation fresh approval targets the current immutable principal",
+        "external session logout clears the matching persisted family",
+        "browser denial is terminal and does not persist a session",
+        "Ctrl-C cancels the pending remote-browser interaction with exact cleanup",
+        "noninteractive commands require explicit remote completion and never launch a browser",
+        "local terminal browser hook receives only the public URL and no Hubuum environment",
+        "stale desired revision fails without replay or approval downgrade",
+        "runtime disable/re-enable keeps encrypted credentials, immutable identity and local recovery",
+        "local recovery remains available after provider activation and cancellation"
+      ]
+    },
+    {
+      "profile": "oauth",
+      "report_sha256": "d06978d99f62339e50baf853010035f0c6a79a61e3cc2a78db6685d46e40d7ae",
+      "checks_passed": 14,
+      "checks": [
+        "local administrator uses ordinary persisted session before runtime setup",
+        "runtime candidate preview leaves six identity/session tables unchanged",
+        "write-only encrypted runtime configuration activates with exact fresh local approval",
+        "provider CLI login installs an ordinary persisted session",
+        "process restart and due renewal preserve principal/family and rotate access",
+        "immutable external principal supports manual grants and managed groups stay read-only",
+        "OAuth fresh approval remains an explicit unsupported capability",
+        "external session logout clears the matching persisted family",
+        "Ctrl-C cancels the pending remote-browser interaction with exact cleanup",
+        "noninteractive commands require explicit remote completion and never launch a browser",
+        "local terminal browser hook receives only the public URL and no Hubuum environment",
+        "stale desired revision fails without replay or approval downgrade",
+        "runtime disable/re-enable keeps encrypted credentials, immutable identity and local recovery",
+        "local recovery remains available after provider activation and cancellation"
+      ]
+    }
+  ]
+}
