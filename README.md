@@ -4,12 +4,19 @@
 <span id="a-cli-for-hubuum"></span>
 
 Run commands, explore interactively, or automate Hubuum from a terminal.
-CLI **v0.0.23** (2026-11-09) uses Rust client **0.21.0** and targets server
-**v0.0.22**. Hubuum is under active development before 1.0.
+CLI **v0.0.24** (2026-12-12) uses Rust client **0.22.0** and targets server
+**v0.0.25**. Hubuum is under active development before 1.0.
 
-The unreleased authentication upgrade uses client **0.22.0** and targets server
-**v0.0.25**. It requires the server's offline migration and coordinated upgrade;
-see [compatibility](COMPATIBILITY.md#unreleased-authentication-upgrade).
+Run `hubuum-cli auth methods` to discover sign-in methods. Use
+`--auth-provider` to select a provider such as Keycloak or GitHub. Add
+`--no-browser` to complete sign-in on another device. See the
+[authentication guide](docs/authentication.md#authentication-project-candidate).
+
+**Upgrade the server and workers first.** Server v0.0.25 requires an offline
+migration. Unattended scripts must use an existing session, a protected
+credential configuration or a token file. Password prompts require a terminal.
+See [compatibility and migration](COMPATIBILITY.md#authentication-upgrade)
+and the [release notes](CHANGELOG.md#v0-0-24).
 
 Inspect and edit runtime configuration with `admin settings list`, `describe`,
 `show`, `set`, and `reset`. Group names, labels, field explanations, units,
@@ -21,7 +28,7 @@ Customize human-readable output by value type and edit colors with `theme set`.
 Preview changes offline before saving per-theme foreground/background overrides.
 See [themes and color editing](docs/themes.md).
 
-Upgrade the server to v0.0.22 first. Query-observation aliases now use runtime
+Since CLI v0.0.23, query-observation aliases use runtime
 settings and cannot fall back to the removed unrevisioned endpoint. Conflicts
 require a fresh read and review before retrying.
 
@@ -38,7 +45,7 @@ diagnostics. Earlier upgrades should also review the
 ## Release binaries
 
 Download and extract the archive for your platform from
-[release v0.0.23](https://github.com/hubuum/hubuum-cli/releases/tag/v0.0.23).
+[release v0.0.24](https://github.com/hubuum/hubuum-cli/releases/tag/v0.0.24).
 Verify its published SHA-256 checksum and place `hubuum-cli` (`hubuum-cli.exe`
 on Windows) on your `PATH`. Linux x86_64/ARM64, macOS Apple Silicon, and Windows
 x86_64 binaries are available. See [binary details](docs/updates.md).
@@ -55,7 +62,7 @@ installing it, including package-manager and platform restrictions.
 
 ## Compatibility
 
-CLI v0.0.23 uses client **0.21.0** and targets server **v0.0.22**.
+CLI v0.0.24 uses client **0.22.0** and targets server **v0.0.25**.
 Check the [compatibility matrix](COMPATIBILITY.md) for the server you use.
 For server upgrades, follow the server's release instructions; for CLI recovery
 commands, see [backup and restore](docs/backup-restore.md).
