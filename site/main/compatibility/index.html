@@ -586,10 +586,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#unreleased-authentication-upgrade" class="md-nav__link">
+  <a href="#authentication-upgrade" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        Unreleased authentication upgrade
+        Authentication upgrade
       </span>
     </span>
   </a>
@@ -1924,10 +1924,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#unreleased-authentication-upgrade" class="md-nav__link">
+  <a href="#authentication-upgrade" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        Unreleased authentication upgrade
+        Authentication upgrade
       </span>
     </span>
   </a>
@@ -2109,19 +2109,19 @@
 <h1 id="client-and-server-compatibility">Client and server compatibility<a class="headerlink" href="#client-and-server-compatibility" title="Permanent link">&para;</a></h1>
 <p>Hubuum CLI, <code>hubuum_client</code>, and the Hubuum server are versioned independently.
 Each CLI release pins a <code>hubuum_client</code> version; that client library declares
-and reproducibly tests its Hubuum server target. CLI v0.0.23 uses
-<code>hubuum_client</code> 0.21.0, which targets Hubuum server v0.0.22.
+and reproducibly tests its Hubuum server target. CLI v0.0.24 uses
+<code>hubuum_client</code> 0.22.0, which targets Hubuum server v0.0.25.
 The CLI inherits this compatibility target from its client dependency and runs
 its own integration checks against the same pinned server. Command availability
 against other server versions is not guaranteed.</p>
 <!-- markdownlint-disable-next-line MD033 -->
 <p><span id="authentication-project-candidate"></span></p>
-<h2 id="unreleased-authentication-upgrade">Unreleased authentication upgrade<a class="headerlink" href="#unreleased-authentication-upgrade" title="Permanent link">&para;</a></h2>
-<p>The unreleased CLI uses published <code>hubuum_client</code> 0.22.0 and targets server
+<h2 id="authentication-upgrade">Authentication upgrade<a class="headerlink" href="#authentication-upgrade" title="Permanent link">&para;</a></h2>
+<p>CLI v0.0.24 uses published <code>hubuum_client</code> 0.22.0 and targets server
 v0.0.25, pinned by image digest in <code>Cargo.toml</code>. A local release build passed
 the pinned backup/restore suite and all 54 checks for LDAPS, Keycloak ID token,
 Keycloak UserInfo and synthetic OAuth against the released server.
-See <a href="../compatibility-evidence/#unreleased-client-0220-and-server-v0025">verification evidence</a>.
+See <a href="../compatibility-evidence/#cli-v0024">verification evidence</a>.
 Earlier project-candidate qualification records remain historical evidence.
 Server v0.0.25 requires an offline migration and coordinated upgrade; follow its
 <a href="https://hubuum.github.io/hubuum/v0.0.25/security_candidates/#upgrade-and-recovery">upgrade and recovery instructions</a>.</p>
@@ -2145,6 +2145,12 @@ it does not migrate or modify the default profile.</p>
 </tr>
 </thead>
 <tbody>
+<tr>
+<td>0.0.24</td>
+<td>0.22.0</td>
+<td>0.0.25</td>
+<td>Browser and remote login, provider administration, fresh approvals and manual membership by ID</td>
+</tr>
 <tr>
 <td>0.0.23</td>
 <td>0.21.0</td>

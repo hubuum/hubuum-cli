@@ -1605,10 +1605,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#unreleased-client-0220-and-server-v0025" class="md-nav__link">
+  <a href="#cli-v0024" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        Unreleased: client 0.22.0 and server v0.0.25
+        CLI v0.0.24
       </span>
     </span>
   </a>
@@ -1985,10 +1985,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#unreleased-client-0220-and-server-v0025" class="md-nav__link">
+  <a href="#cli-v0024" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        Unreleased: client 0.22.0 and server v0.0.25
+        CLI v0.0.24
       </span>
     </span>
   </a>
@@ -2229,7 +2229,10 @@
 
 
 <h1 id="compatibility-evidence-and-history">Compatibility evidence and history<a class="headerlink" href="#compatibility-evidence-and-history" title="Permanent link">&para;</a></h1>
-<h2 id="unreleased-client-0220-and-server-v0025">Unreleased: client 0.22.0 and server v0.0.25<a class="headerlink" href="#unreleased-client-0220-and-server-v0025" title="Permanent link">&para;</a></h2>
+<h2 id="cli-v0024">CLI v0.0.24<a class="headerlink" href="#cli-v0024" title="Permanent link">&para;</a></h2>
+<p>The <a href="https://github.com/hubuum/hubuum-cli/pull/172">reviewed CLI revision</a>
+pins Rust client 0.22.0 and server v0.0.25. The <a href="https://github.com/hubuum/hubuum/issues/582">promotion record</a>
+identifies the accepted candidate and the checks run on the merged source.</p>
 <p>On 2026-12-12, a local macOS ARM64 release build passed <strong>54/54</strong> provider
 checks against the published Hubuum server image
 <code>ghcr.io/hubuum/hubuum-server@sha256:914bb2feb7b3dbcb29d611b65e42c0f56e5b9a576b1f05ffe63c6d8d185d7888</code>.
@@ -2291,8 +2294,8 @@ reference above. With Docker running, use the following commands.</p>
 </code></pre></div>
 <p>Hubuum CLI, <code>hubuum_client</code>, and the Hubuum server are versioned independently.
 Each CLI release pins a <code>hubuum_client</code> version; that client library declares
-and reproducibly tests its Hubuum server target. CLI v0.0.23 uses
-<code>hubuum_client</code> 0.21.0, which targets Hubuum server v0.0.22.
+and reproducibly tests its Hubuum server target. CLI v0.0.24 uses
+<code>hubuum_client</code> 0.22.0, which targets Hubuum server v0.0.25.
 The CLI inherits this compatibility target from its client dependency and runs
 its own integration checks against the same pinned server. Command availability
 against other server versions is not guaranteed.</p>
@@ -2323,11 +2326,9 @@ Clippy, formatting, Rust 1.89 session-crate checking, 19 CI-policy regressions,
 wrapper/schema validation and the pinned documentation build passed. Platform
 keychain behavior, final CI and immutable candidate acceptance are retained in
 <a href="https://github.com/hubuum/hubuum-cli/pull/167">PR #167</a>.</p>
-<p>The published version matrix below is historical release evidence. The project
-Git SDK pin does not change the declared stable server target. Real native
-GitHub and the full web/client security matrix remain gates in server #581;
-main/stable promotion requires a separate reviewed milestone integration.
-See <a href="../compatibility/#authentication-project-candidate">project compatibility and migration</a>.</p>
+<p>The <a href="https://github.com/hubuum/hubuum/issues/581#issuecomment-7063706082">native GitHub sign-ins</a>
+were verified on the candidates recorded there. The provider matrix above
+used synthetic OAuth. See <a href="../compatibility/#authentication-upgrade">compatibility and migration</a>.</p>
 <h2 id="compatibility-matrix">Compatibility matrix<a class="headerlink" href="#compatibility-matrix" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -2339,6 +2340,12 @@ See <a href="../compatibility/#authentication-project-candidate">project compati
 </tr>
 </thead>
 <tbody>
+<tr>
+<td>0.0.24</td>
+<td>0.22.0</td>
+<td>0.0.25</td>
+<td>Browser and remote login, provider administration, fresh approvals and manual membership by ID</td>
+</tr>
 <tr>
 <td>0.0.23</td>
 <td>0.21.0</td>
