@@ -1028,6 +1028,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#auth-project-browser-approval" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Auth project browser approval
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1835,6 +1846,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#auth-project-browser-approval" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Auth project browser approval
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1913,6 +1935,18 @@ committed even if its response was lost. For restores, also inspect the receipt
 with <code>restore status</code>. Requesting another approval is a new operation attempt.</p>
 <p>For the server migration and pinned verification evidence, see
 <a href="../compatibility/">compatibility</a> and <a href="../backup-restore/">backup recovery</a>.</p>
+<h2 id="auth-project-browser-approval">Auth project browser approval<a class="headerlink" href="#auth-project-browser-approval" title="Permanent link">&para;</a></h2>
+<p>On <code>project/auth-support</code>, <code>--auth-provider PROVIDER_ID</code> selects the generic
+server-owned interaction for fresh approvals. Use <code>--no-browser</code> explicitly for
+remote/noninteractive completion; polling instructions go to stderr. An explicit
+<code>--approval-password-file</code> still selects the protected password workflow. The
+operation and original acting credential stay fixed through approval and send.
+Unsupported OAuth freshness is an explicit capability error, never an invitation
+to enter an unrelated password. See <a href="../authentication/#authentication-project-candidate">authentication</a>
+for runtime configuration and the separately pinned server/SDK contract.</p>
+<p><code>me token create</code> targets the authenticated principal by immutable ID. Issued token
+output remains deliberate one-time credential data; login tokens, polling proofs,
+activation receipts and upstream credentials are never diagnostic output.</p>
 
 
 

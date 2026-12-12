@@ -586,6 +586,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#unreleased-authentication-upgrade" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Unreleased authentication upgrade
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#compatibility-matrix" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1913,6 +1924,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#unreleased-authentication-upgrade" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Unreleased authentication upgrade
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#compatibility-matrix" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2092,6 +2114,26 @@ and reproducibly tests its Hubuum server target. CLI v0.0.23 uses
 The CLI inherits this compatibility target from its client dependency and runs
 its own integration checks against the same pinned server. Command availability
 against other server versions is not guaranteed.</p>
+<!-- markdownlint-disable-next-line MD033 -->
+<p><span id="authentication-project-candidate"></span></p>
+<h2 id="unreleased-authentication-upgrade">Unreleased authentication upgrade<a class="headerlink" href="#unreleased-authentication-upgrade" title="Permanent link">&para;</a></h2>
+<p>The unreleased CLI uses published <code>hubuum_client</code> 0.22.0 and targets server
+v0.0.25, pinned by image digest in <code>Cargo.toml</code>. A local release build passed
+the pinned backup/restore suite and all 54 checks for LDAPS, Keycloak ID token,
+Keycloak UserInfo and synthetic OAuth against the released server.
+See <a href="../compatibility-evidence/#unreleased-client-0220-and-server-v0025">verification evidence</a>.
+Earlier project-candidate qualification records remain historical evidence.
+Server v0.0.25 requires an offline migration and coordinated upgrade; follow its
+<a href="https://hubuum.github.io/hubuum/v0.0.25/security_candidates/#upgrade-and-recovery">upgrade and recovery instructions</a>.</p>
+<p><strong>Breaking script behavior:</strong> password prompting requires a terminal. Supply a
+protected configured password or <code>--token-file</code> for unattended use. For browser
+login, select an advertised immutable <code>--auth-provider</code> and use <code>--no-browser</code>
+for explicit remote completion. The legacy local/LDAP scope and PAT interfaces,
+backup formats and existing session cache format remain supported.
+The new provider sessions have separate file and keychain entries. After using
+a preview build, sign in again with <code>--auth-provider</code>.
+<code>HUBUUM_CLI_PROFILE_DIR</code> provides a new optional absolute filesystem profile root;
+it does not migrate or modify the default profile.</p>
 <h2 id="compatibility-matrix">Compatibility matrix<a class="headerlink" href="#compatibility-matrix" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
