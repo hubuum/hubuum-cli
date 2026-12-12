@@ -163,7 +163,7 @@ impl CliCommand for RemoteTargetCreate {
         let new = Self::parse_tokens(tokens)?;
 
         let auth_config = parse_auth_config(
-            new.auth_type,
+            new.auth_type.as_deref(),
             new.auth_secret,
             new.auth_username,
             new.auth_header,
@@ -358,7 +358,7 @@ impl CliCommand for RemoteTargetUpdate {
             || query.auth_header.is_some()
         {
             parse_auth_config(
-                query.auth_type,
+                query.auth_type.as_deref(),
                 query.auth_secret,
                 query.auth_username,
                 query.auth_header,
@@ -535,18 +535,18 @@ impl CliCommand for RemoteTargetInvoke {
             tokens,
             format!("remote-call {}", task.0.id),
             opts,
-            task,
+            &task,
         )
     }
 }
 
 fn parse_auth_config(
-    auth_type: Option<String>,
+    auth_type: Option<&str>,
     auth_secret: Option<String>,
     auth_username: Option<String>,
     auth_header: Option<String>,
 ) -> Result<Option<RemoteAuthConfigInput>, AppError> {
-    match auth_type.as_deref() {
+    match auth_type {
         None => Ok(None),
         Some("none") => Ok(Some(RemoteAuthConfigInput::None)),
         Some("bearer") => {

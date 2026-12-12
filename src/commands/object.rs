@@ -2696,7 +2696,7 @@ impl CliCommand for ObjectModify {
         let data = if let Some(data) = &new.data {
             let jqesque = data.parse::<Jqesque>()?;
             let mut json_data = Value::Null;
-            if let Some(current_data) = object.data.clone() {
+            if let Some(current_data) = object.data {
                 json_data = current_data;
             }
             jqesque.apply_to(&mut json_data)?;

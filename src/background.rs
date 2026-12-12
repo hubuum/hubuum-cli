@@ -117,7 +117,7 @@ impl BackgroundManager {
 
     pub fn watch_task(
         &self,
-        task: TaskRecord,
+        task: &TaskRecord,
         label: impl Into<String>,
     ) -> Option<BackgroundWatchRegistration> {
         if !self.is_enabled() {
@@ -353,7 +353,6 @@ impl BackgroundManager {
         let is_terminal = is_terminal_status(task.0.status);
 
         job.last_error = None;
-        job.task = Some(task.clone());
         job.poller_running = !is_terminal;
         if !was_terminal && is_terminal {
             job.pending_notice = if is_attention_status(task.0.status) {
@@ -362,6 +361,7 @@ impl BackgroundManager {
                 PendingNotice::Done
             };
         }
+        job.task = Some(task);
     }
 
     fn record_error(&self, local_id: u64, message: String, fatal: bool) {
@@ -513,7 +513,7 @@ mod tests {
             );
             manager.enable();
 
-            manager.watch_task(task(42, TaskStatus::Queued, Some("queued")), "import 42");
+            manager.watch_task(&task(42, TaskStatus::Queued, Some("queued")), "import 42");
             assert_eq!(manager.take_prompt_badge().as_deref(), Some("[bg:1]"));
 
             sleep(Duration::from_millis(40)).await;

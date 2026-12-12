@@ -14,6 +14,11 @@ enum Repr {
 }
 
 impl NumericValue {
+    #[expect(
+        clippy::as_conversions,
+        clippy::cast_possible_truncation,
+        reason = "only integral floats within the JSON integer range are converted"
+    )]
     pub(crate) fn from_number(number: &Number) -> Self {
         if let Some(value) = number.as_i64() {
             return Self(Repr::Integer(value.into()));
@@ -48,6 +53,10 @@ impl NumericValue {
         }
     }
 
+    #[expect(
+        clippy::as_conversions,
+        reason = "floating-point aggregates intentionally round large integers"
+    )]
     pub(crate) fn as_f64(self) -> f64 {
         match self.0 {
             Repr::Integer(value) => value as f64,
@@ -56,6 +65,11 @@ impl NumericValue {
     }
 }
 
+#[expect(
+    clippy::as_conversions,
+    clippy::cast_possible_truncation,
+    reason = "the range is checked and the fractional part is compared separately"
+)]
 fn compare_integer_float(integer: i128, float: f64) -> Ordering {
     if float >= 18_446_744_073_709_551_616.0 {
         return Ordering::Less;

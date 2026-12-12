@@ -1,3 +1,4 @@
+use hubuum_client::AuthenticationProviderId;
 use hubuum_theme::{RoleStyleOverride, ThemeRole};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
@@ -7,6 +8,7 @@ use toml::Value as TomlValue;
 
 use crate::defaults::Defaults;
 use crate::domain::{CommandAliases, ComputedFieldSet};
+use crate::errors::AppError;
 use crate::files::{get_system_extension_root, get_user_extension_root};
 use crate::models::{
     EmptyResult, ObjectListDataColumns, OutputColor, OutputFormat, Protocol, SessionStorage,
@@ -177,7 +179,7 @@ impl UserPreferences {
             repl: config.repl.clone(),
             relations: config.relations.clone(),
             output: UserOutputPreferences {
-                format: config.output.format.clone(),
+                format: config.output.format,
                 color: config.output.color,
                 theme: config.output.theme.clone(),
                 theme_overrides: config.output.theme_overrides.clone(),
@@ -208,6 +210,14 @@ pub struct ServerConfig {
     pub api_version: String,
     #[serde(default)]
     pub identity_scope: Option<String>,
+    #[serde(default)]
+    pub auth_provider: Option<AuthenticationProviderId>,
+    #[serde(default)]
+    pub browser_origin: Option<String>,
+    #[serde(default)]
+    pub no_browser: bool,
+    #[serde(default)]
+    pub ca_file: Option<PathBuf>,
     pub username: String,
     #[serde(default)]
     pub password: Option<String>,
@@ -216,6 +226,29 @@ pub struct ServerConfig {
     #[serde(default)]
     pub session_storage: SessionStorage,
     pub protocol: Protocol,
+}
+
+impl ServerConfig {
+    pub(crate) fn validate_authentication(&self) -> Result<(), AppError> {
+        Self::validate_selection(
+            self.auth_provider
+                .as_ref()
+                .map(AuthenticationProviderId::as_str),
+            self.identity_scope.as_deref(),
+        )
+    }
+
+    pub(super) fn validate_selection(
+        provider: Option<&str>,
+        scope: Option<&str>,
+    ) -> Result<(), AppError> {
+        if provider.is_some() && scope.is_some() {
+            return Err(AppError::InvalidOption(
+                "server.auth_provider and server.identity_scope cannot be combined. Unset one of them.".into(),
+            ));
+        }
+        Ok(())
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -284,6 +317,10 @@ impl Default for AppConfig {
                 max_response_body_bytes: Defaults::max_response_body_bytes(),
                 api_version: Defaults::API_VERSION.to_string(),
                 identity_scope: None,
+                auth_provider: None,
+                browser_origin: None,
+                no_browser: false,
+                ca_file: None,
                 username: Defaults::USER_USERNAME.to_string(),
                 password: None,
                 token_file: None,

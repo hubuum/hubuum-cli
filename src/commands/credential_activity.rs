@@ -60,7 +60,7 @@ macro_rules! activity_command {
                 let token_id = required_option_or_pos($query.token_id, $tokens, $position, "token-id")?;
                 let input = CredentialActivityInput::new(token_id, page)?.all($query.all);
                 let owner = $owner;
-                let result = services.gateway().credential_activity(owner, input)?;
+                let result = services.gateway().credential_activity(owner, &input)?;
                 if result.next_offset.is_some() && has_pipeline()? { add_warning(PARTIAL_PIPELINE_WARNING)?; }
                 // Keep the complete evidence envelope in every output/pipeline.
                 append_json(&result)?;

@@ -59,10 +59,12 @@ impl HubuumGateway {
         expected_revision: ResourceRevision,
         changes: Value,
     ) -> Result<Value, AppError> {
-        let fields = changes
-            .as_object()
-            .ok_or_else(|| AppError::InvalidOption("changes must be a JSON object".into()))?;
-        let patch = RuntimeSettingsPatch::new(expected_revision, fields.clone()).map_err(|_| {
+        let Value::Object(fields) = changes else {
+            return Err(AppError::InvalidOption(
+                "changes must be a JSON object".into(),
+            ));
+        };
+        let patch = RuntimeSettingsPatch::new(expected_revision, fields).map_err(|_| {
             AppError::InvalidOption(
                 "changes must contain concrete setting values, without revision metadata".into(),
             )

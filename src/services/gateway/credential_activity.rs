@@ -41,7 +41,7 @@ impl HubuumGateway {
     pub fn credential_activity(
         &self,
         owner: CredentialOwner,
-        input: CredentialActivityInput,
+        input: &CredentialActivityInput,
     ) -> Result<CredentialActivityResponse, AppError> {
         let client = self.client();
         let principal: PrincipalId = match owner {

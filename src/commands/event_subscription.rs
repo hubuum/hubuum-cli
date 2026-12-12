@@ -214,7 +214,7 @@ impl CliCommand for EventSubscriptionCreate {
         let query = Self::parse_tokens(tokens)?;
         let scope =
             resolve_subscription_scope(services, query.collection.as_deref(), query.system)?;
-        let sink_id = resolve_sink_id(services, scope, query.sink)?;
+        let sink_id = resolve_sink_id(services, scope, query.sink.as_deref())?;
         let record = services.gateway().create_event_subscription(
             scope,
             NewEventSubscription {
@@ -292,7 +292,7 @@ impl CliCommand for EventSubscriptionUpdate {
             scope,
             required_str(query.subscription.as_deref(), "subscription")?,
             UpdateEventSubscription {
-                sink_id: resolve_optional_sink_id(services, scope, query.sink)?,
+                sink_id: resolve_optional_sink_id(services, scope, query.sink.as_deref())?,
                 name: query.name,
                 description: query.description,
                 entity_types: query.entity_types.map(|value| split_csv(&value)),
@@ -382,7 +382,7 @@ fn validate_subscription_scope(collection: Option<&str>, system: bool) -> Result
 fn resolve_sink_id(
     services: &AppServices,
     scope: EventSubscriptionScope,
-    sink: Option<String>,
+    sink: Option<&str>,
 ) -> Result<EventSinkId, AppError> {
     resolve_optional_sink_id(services, scope, sink)?
         .ok_or_else(|| AppError::MissingOptions(vec!["sink".to_string()]))
@@ -391,16 +391,15 @@ fn resolve_sink_id(
 fn resolve_optional_sink_id(
     services: &AppServices,
     scope: EventSubscriptionScope,
-    sink: Option<String>,
+    sink: Option<&str>,
 ) -> Result<Option<EventSinkId>, AppError> {
-    sink.as_deref()
-        .map(|name| match scope {
-            EventSubscriptionScope::Collection(collection) => services
-                .gateway()
-                .subscription_sink_id_by_name(collection, name),
-            EventSubscriptionScope::System => services.gateway().event_sink_id_by_name(name),
-        })
-        .transpose()
+    sink.map(|name| match scope {
+        EventSubscriptionScope::Collection(collection) => services
+            .gateway()
+            .subscription_sink_id_by_name(collection, name),
+        EventSubscriptionScope::System => services.gateway().event_sink_id_by_name(name),
+    })
+    .transpose()
 }
 
 #[cfg(test)]

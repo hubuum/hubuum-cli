@@ -41,7 +41,7 @@ impl FmtDisplay for Protocol {
     }
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone, PartialEq, Eq, Hash, Display, EnumString)]
+#[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Hash, Display, EnumString)]
 pub enum OutputFormat {
     #[strum(serialize = "JSON")]
     Json,

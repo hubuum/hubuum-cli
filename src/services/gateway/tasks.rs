@@ -78,14 +78,11 @@ impl HubuumGateway {
         &self,
         input: TaskLookupInput,
         reason: Option<String>,
-        expected_status: Option<String>,
+        expected_status: Option<&str>,
     ) -> Result<TaskRecord, AppError> {
         let request = TaskCancelRequest {
             reason: reason.map(TaskCancellationReason::new).transpose()?,
-            expected_status: expected_status
-                .as_deref()
-                .map(parse_task_status)
-                .transpose()?,
+            expected_status: expected_status.map(parse_task_status).transpose()?,
         };
         Ok(client_call("tasks.cancel", || {
             self.client().tasks().cancel(input.id(), request)
@@ -293,7 +290,7 @@ mod tests {
             .cancel_task(
                 TaskLookupInput::new(71.try_into().unwrap()).unwrap(),
                 Some("Withdraw work".into()),
-                Some("running".into()),
+                Some("running"),
             )
             .unwrap();
         assert_eq!(task.0.status, TaskStatus::Running);
@@ -328,7 +325,7 @@ mod tests {
             .cancel_task(
                 TaskLookupInput::new(71.try_into().unwrap()).unwrap(),
                 None,
-                Some("invalid".into())
+                Some("invalid")
             )
             .is_err());
         assert!(transport.requests().is_empty());

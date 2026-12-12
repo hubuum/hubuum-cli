@@ -1,5 +1,47 @@
 # Compatibility evidence and history
 
+## Unreleased: client 0.22.0 and server v0.0.25
+
+On 2026-12-12, a local macOS ARM64 release build passed **54/54** provider
+checks against the published Hubuum server image
+`ghcr.io/hubuum/hubuum-server@sha256:914bb2feb7b3dbcb29d611b65e42c0f56e5b9a576b1f05ffe63c6d8d185d7888`.
+The [sanitized results](assets/authentication-v0.0.25.json) include the binary
+and controller hashes, server source, contract and fixture pins, and individual
+checks. The build included local changes on top of `08aa34c8`. These results
+apply to that binary. Hosted CI and any subsequently published CLI binary
+require separate verification.
+
+| Provider fixture | Passed | Coverage |
+| --- | ---: | --- |
+| LDAPS | 10 | Password approval and local recovery |
+| Keycloak ID token | 15 | Browser login, group claims and fresh approval |
+| Keycloak UserInfo | 15 | Browser login, group claims and fresh approval |
+| Synthetic OAuth | 14 | JSON profile mapping and explicit refusal of unsupported fresh approval |
+
+All four profiles exercised activation, restart, renewal and provider
+disable/re-enable with PostgreSQL 18.6. Browser checks used a local launch
+hook and a test driver. No personal GitHub account was used.
+The separate pinned backup/restore suite passed with PostgreSQL 19, including
+authentication discovery, JSON Lines output, pipeline field selection, runtime
+settings and delegated integrations.
+
+To repeat the provider checks, check out the server commit specified by
+`accepted_server_source` in `tests/fixtures/authentication/release.json`.
+Set `SERVER_SOURCE` to that checkout and `SERVER_IMAGE` to the full digest
+reference above. With Docker running, use the following commands.
+
+```sh
+cargo build --release --locked
+docker pull "$SERVER_IMAGE"
+for profile in ldap id_token userinfo oauth
+do
+    python3 -B tests/integration/authentication.py \
+        --server-source "$SERVER_SOURCE" --image "$SERVER_IMAGE" \
+        --binary target/release/hubuum-cli --profile "$profile" \
+        --evidence "target/authentication/$profile" || exit 1
+done
+```
+
 Hubuum CLI, `hubuum_client`, and the Hubuum server are versioned independently.
 Each CLI release pins a `hubuum_client` version; that client library declares
 and reproducibly tests its Hubuum server target. CLI v0.0.23 uses
@@ -7,6 +49,43 @@ and reproducibly tests its Hubuum server target. CLI v0.0.23 uses
 The CLI inherits this compatibility target from its client dependency and runs
 its own integration checks against the same pinned server. Command availability
 against other server versions is not guaranteed.
+
+## Project #6: external authentication candidate
+
+Clean source `b421958c501fd948360eaaa3532a108dc10f2606` passed **54/54**
+actual release-CLI checks: LDAPS 10, Keycloak ID-token 15, Keycloak UserInfo 15,
+and synthetic OAuth 14. The [sanitized qualification ledger](assets/authentication-qualification.json)
+binds the executable, controller, 273 input files and each report to the accepted
+[server/SDK/contract/provider fixture pins](authentication-project-source.json).
+The CLI's final documentation commit preserves those qualified implementation,
+test, fixture, script and build inputs.
+
+Runtime verification left six identity/session tables unchanged. Exact fresh
+approval activated encrypted credentials; disable/re-enable retained credentials
+and immutable principals. Both Keycloak profiles exercised explicit denial,
+remote completion, Ctrl-C cleanup, noninteractive controls and a local PTY
+browser-launch hook that received only the public URL and no Hubuum environment.
+The accepted fixture performs the actual Keycloak/OAuth browser protocol;
+this is not an independent desktop-browser or real GitHub qualification.
+LDAPS also passed exact-operation password freshness. OAuth freshness returned
+its explicit unsupported capability. All profiles passed manual grants, stale
+revision rejection and local recovery. Session restart/due renewal preserved
+principal/family and rotated access credentials.
+
+The release binary also passed the complete canonical immutable v0.0.22 driver,
+including delegated integrations, concurrent session refresh, discovery/revision
+conflicts and recovery with history, without history and after further mutations.
+Workspace tests passed 981 with one existing platform-dependent ignore; strict
+Clippy, formatting, Rust 1.89 session-crate checking, 19 CI-policy regressions,
+wrapper/schema validation and the pinned documentation build passed. Platform
+keychain behavior, final CI and immutable candidate acceptance are retained in
+[PR #167](https://github.com/hubuum/hubuum-cli/pull/167).
+
+The published version matrix below is historical release evidence. The project
+Git SDK pin does not change the declared stable server target. Real native
+GitHub and the full web/client security matrix remain gates in server #581;
+main/stable promotion requires a separate reviewed milestone integration.
+See [project compatibility and migration](../COMPATIBILITY.md#authentication-project-candidate).
 
 ## Compatibility matrix
 

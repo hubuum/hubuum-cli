@@ -1,7 +1,7 @@
 use super::OfflineExecution;
 use cli_command_derive::CommandArgs;
 use hubuum_filter::OutputEnvelope;
-use hubuum_theme::{paint, paint_style, ColorOverride, RoleStyleOverride, Theme, ThemeError};
+use hubuum_theme::{paint, paint_style, ColorOverride, RoleStyleOverride, Theme};
 use serde::Serialize;
 use serde_json::json;
 
@@ -102,8 +102,7 @@ impl CliCommand for ThemeList {
 pub(crate) fn render_theme_list(tokens: &CommandTokenizer) -> Result<(), AppError> {
     let _query = ThemeList::parse_tokens(tokens)?;
     let cfg = get_config();
-    let rows = available_themes()
-        .map_err(theme_error)?
+    let rows = available_themes()?
         .themes()
         .map(|theme| {
             json!({
@@ -191,8 +190,7 @@ pub(crate) fn render_theme_preview(tokens: &CommandTokenizer) -> Result<(), AppE
     let name = query
         .name
         .unwrap_or_else(|| get_config().output.theme.clone());
-    let theme = available_themes()
-        .map_err(theme_error)?
+    let theme = available_themes()?
         .get(&name)
         .cloned()
         .ok_or_else(|| unknown_theme(&name))?;
@@ -346,14 +344,12 @@ fn render_theme_set(
             .fg
             .as_deref()
             .map(str::parse::<ColorOverride>)
-            .transpose()
-            .map_err(theme_error)?,
+            .transpose()?,
         query
             .bg
             .as_deref()
             .map(str::parse::<ColorOverride>)
-            .transpose()
-            .map_err(theme_error)?,
+            .transpose()?,
     );
     let format = response_format(tokens)?;
     let cfg = get_config();
@@ -365,8 +361,7 @@ fn render_theme_set(
         .entry(role)
         .or_default()
         .merge(patch);
-    let theme = available_themes_with_overrides(&overrides)
-        .map_err(theme_error)?
+    let theme = available_themes_with_overrides(&overrides)?
         .get(name)
         .cloned()
         .ok_or_else(|| unknown_theme(name))?;
@@ -419,7 +414,7 @@ impl CliCommand for ThemeUse {
         let name = query
             .name
             .ok_or_else(|| AppError::ParseError("Theme name is required".to_string()))?;
-        let catalog = available_themes().map_err(theme_error)?;
+        let catalog = available_themes()?;
         if catalog.get(&name).is_none() {
             return Err(unknown_theme(&name));
         }
@@ -446,8 +441,7 @@ impl CliCommand for ThemeUse {
 }
 
 fn render_theme_detail(name: &str) -> Result<(), AppError> {
-    let theme = available_themes()
-        .map_err(theme_error)?
+    let theme = available_themes()?
         .get(name)
         .cloned()
         .ok_or_else(|| unknown_theme(name))?;
@@ -488,8 +482,4 @@ fn render_theme_detail(name: &str) -> Result<(), AppError> {
 fn unknown_theme(name: &str) -> AppError {
     let names = theme_value_candidates().join(", ");
     AppError::ConfigError(format!("Unknown theme: {name}. Use one of: {names}"))
-}
-
-fn theme_error(err: ThemeError) -> AppError {
-    AppError::ConfigError(err.to_string())
 }

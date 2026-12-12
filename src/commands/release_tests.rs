@@ -52,8 +52,8 @@ async fn execute(transport: &MockTransport, command: &str) -> Result<CommandOutc
     result
 }
 
-fn respond(transport: &MockTransport, value: Value, next: Option<&str>) {
-    let mut response = TransportResponse::json(StatusCode::OK, &value).unwrap();
+fn respond(transport: &MockTransport, value: &Value, next: Option<&str>) {
+    let mut response = TransportResponse::json(StatusCode::OK, value).unwrap();
     if let Some(next) = next {
         response
             .headers
@@ -80,8 +80,50 @@ fn object_history(id: i32) -> Value {
     value
 }
 
-fn output(outcome: CommandOutcome) -> Value {
+fn output(outcome: &CommandOutcome) -> Value {
     from_str(&outcome.output.render()).unwrap()
+}
+
+#[tokio::test]
+#[serial]
+async fn manual_membership_updates_preserve_ids_in_jsonl_and_pipelines() {
+    let transport = MockTransport::default();
+    let group = json!({
+        "id": 7, "groupname": "manual", "description": "",
+        "created_at": AT, "updated_at": AT, "revision": 1
+    });
+    respond(&transport, &group, None);
+    respond(
+        &transport,
+        &json!({
+            "group_id": 7, "principal_id": 42,
+            "created_at": AT, "updated_at": AT, "revision": 1
+        }),
+        None,
+    );
+    let added = execute(
+        &transport,
+        "group member add --group-id 7 --principal-id 42 --output jsonl",
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        output(&added),
+        json!({
+            "group_id": 7, "principal_id": 42, "action": "added", "management": "manual"
+        })
+    );
+
+    respond(&transport, &group, None);
+    transport.push_response(TransportResponse::empty(StatusCode::NO_CONTENT));
+    let removed = execute(
+        &transport,
+        "group member remove --group-id 7 --principal-id 42 | VALUE principal_id",
+    )
+    .await
+    .unwrap();
+    assert_eq!(output(&removed), json!(42));
+    assert_eq!(transport.requests().len(), 4);
 }
 
 #[tokio::test]
@@ -90,21 +132,21 @@ async fn task_output_pipelines_read_the_complete_response() {
     let transport = MockTransport::default();
     respond(
         &transport,
-        json!({
+        &json!({
             "id":5,"kind":"import","status":"succeeded","created_at":AT,
             "progress":{"total_items":0,"processed_items":0,"success_items":0,"failed_items":0},
             "links":{"task":"/api/v1/tasks/5","events":"/api/v1/tasks/5/events"}
         }),
         None,
     );
-    respond(&transport, json!([]), None);
+    respond(&transport, &json!([]), None);
     let result = execute(
         &transport,
         "task output 5 --output json | JQ '.ImportResults | length'",
     )
     .await
     .unwrap();
-    assert_eq!(output(result), json!(0));
+    assert_eq!(output(&result), json!(0));
     assert_eq!(transport.requests().len(), 2);
 }
 
@@ -113,7 +155,7 @@ async fn task_output_pipelines_read_the_complete_response() {
 async fn deletion_confirmations_support_message_extraction() {
     let transport = MockTransport::default();
     let fixture: Value = from_str(include_str!("../../tests/fixtures/object-show.json")).unwrap();
-    respond(&transport, fixture["root_class"].clone(), None);
+    respond(&transport, &fixture["root_class"], None);
     transport.push_response(TransportResponse::empty(StatusCode::NO_CONTENT));
     let result = execute(&transport, "class delete example | VALUE message")
         .await
@@ -142,8 +184,8 @@ async fn history_ids_fetch_deleted_entries_directly_and_preserve_snapshots() {
         ),
     ] {
         let transport = MockTransport::default();
-        respond(&transport, response, None);
-        let result = output(execute(&transport, command).await.unwrap());
+        respond(&transport, &response, None);
+        let result = output(&execute(&transport, command).await.unwrap());
         assert_eq!(result["history_id"], 90001);
         assert_eq!(result["op"], "delete");
         assert_eq!(transport.requests().len(), 1);
@@ -157,13 +199,13 @@ async fn timelines_preserve_navigation_across_pages_and_reject_cursor_cycles() {
     let transport = MockTransport::default();
     respond(
         &transport,
-        json!([object_history(2)]),
+        &json!([object_history(2)]),
         Some("private-cursor"),
     );
-    respond(&transport, json!([object_history(2)]), None);
-    respond(&transport, json!([]), None);
-    respond(&transport, json!([object_history(2)]), None);
-    let result = output(execute(&transport, "history timeline object --class-id 1 --object-id 2 --anchor 42 --direction newer --from 2026-10-01T00:00:00Z --until 2026-11-01T00:00:00Z --all --output json").await.unwrap());
+    respond(&transport, &json!([object_history(2)]), None);
+    respond(&transport, &json!([]), None);
+    respond(&transport, &json!([object_history(2)]), None);
+    let result = output(&execute(&transport, "history timeline object --class-id 1 --object-id 2 --anchor 42 --direction newer --from 2026-10-01T00:00:00Z --until 2026-11-01T00:00:00Z --all --output json").await.unwrap());
     assert_eq!(result["items"].as_array().unwrap().len(), 2);
     assert_eq!(result["page_limit"], 1);
     assert!(result["next_cursor"].is_null());
@@ -177,8 +219,8 @@ async fn timelines_preserve_navigation_across_pages_and_reject_cursor_cycles() {
         assert!(query.contains("until="));
     }
     let transport = MockTransport::default();
-    respond(&transport, json!([]), Some("cycle-secret"));
-    respond(&transport, json!([]), Some("cycle-secret"));
+    respond(&transport, &json!([]), Some("cycle-secret"));
+    respond(&transport, &json!([]), Some("cycle-secret"));
     let error = execute(&transport, "history timeline class --class-id 1 --all")
         .await
         .unwrap_err()
@@ -192,10 +234,10 @@ async fn timelines_preserve_navigation_across_pages_and_reject_cursor_cycles() {
 #[serial]
 async fn historical_names_and_population_envelopes_survive_pagination_and_pipelines() {
     let transport = MockTransport::default();
-    respond(&transport, json!([object_history(2)]), Some("next"));
-    respond(&transport, json!([object_history(3)]), None);
+    respond(&transport, &json!([object_history(2)]), Some("next"));
+    respond(&transport, &json!([object_history(3)]), None);
     let result = output(
-        execute(
+        &execute(
             &transport,
             "history object-name --class-id 1 --name 123 --all --output json",
         )
@@ -215,11 +257,11 @@ async fn historical_names_and_population_envelopes_survive_pagination_and_pipeli
     for (id, next) in [(2, Some("next")), (3, None)] {
         respond(
             &transport,
-            json!({"at":AT,"class":class_history(),"coverage":"retained_history","objects":[object_history(id)]}),
+            &json!({"at":AT,"class":class_history(),"coverage":"retained_history","objects":[object_history(id)]}),
             next,
         );
     }
-    let result = output(execute(&transport, "history objects --class-id 1 --at 2026-10-23T00:00:00Z --all --output json | JQ '{coverage, class, objects}'").await.unwrap());
+    let result = output(&execute(&transport, "history objects --class-id 1 --at 2026-10-23T00:00:00Z --all --output json | JQ '{coverage, class, objects}'").await.unwrap());
     assert_eq!(result["coverage"], "retained_history");
     assert_eq!(result["class"]["json_schema"]["type"], "object");
     assert_eq!(result["objects"].as_array().unwrap().len(), 2);
@@ -233,11 +275,11 @@ async fn relationship_and_computed_history_preserve_explicit_unavailability() {
             let transport = MockTransport::default();
             respond(
                 &transport,
-                json!({"at":if at.is_empty() {Value::Null} else {json!(AT)},"coverage":"retained_history","relations":[]}),
+                &json!({"at":if at.is_empty() {Value::Null} else {json!(AT)},"coverage":"retained_history","relations":[]}),
                 None,
             );
             let result = output(
-                execute(
+                &execute(
                     &transport,
                     &format!("history relations {selector}{at} --output json"),
                 )
@@ -255,11 +297,11 @@ async fn relationship_and_computed_history_preserve_explicit_unavailability() {
     let transport = MockTransport::default();
     respond(
         &transport,
-        json!({"mode":"historical_recomputation","at":AT,"object":{"object_id":2,"class_id":1,"history_id":90001,"revision":2,"valid_from":AT,"valid_to":null},"shared":{"status":"unavailable","reason":"definition_history_unavailable"},"personal":"unsupported"}),
+        &json!({"mode":"historical_recomputation","at":AT,"object":{"object_id":2,"class_id":1,"history_id":90001,"revision":2,"valid_from":AT,"valid_to":null},"shared":{"status":"unavailable","reason":"definition_history_unavailable"},"personal":"unsupported"}),
         None,
     );
     let result = output(
-        execute(
+        &execute(
             &transport,
             "history computed --class-id 1 --object-id 2 --at 2026-10-23T00:00:00Z --output json",
         )
@@ -278,7 +320,7 @@ async fn structured_history_formats_keep_retention_context() {
         let transport = MockTransport::default();
         respond(
             &transport,
-            json!({"at":AT,"coverage":"retained_history","relations":[]}),
+            &json!({"at":AT,"coverage":"retained_history","relations":[]}),
             None,
         );
         let result = execute(
@@ -321,7 +363,7 @@ async fn hydration_preserves_paths_and_reports_truncation_without_a_next_cursor(
     let transport = MockTransport::default();
     respond(
         &transport,
-        json!({"version":1,"root_object_id":2,"target_class_id":3,"depth":2,"limit":1,"objects":[],"relations":[],"paths":[{"object_ids":[2,3],"relation_ids":[4]}],"truncated":true}),
+        &json!({"version":1,"root_object_id":2,"target_class_id":3,"depth":2,"limit":1,"objects":[],"relations":[],"paths":[{"object_ids":[2,3],"relation_ids":[4]}],"truncated":true}),
         None,
     );
     let result = execute(&transport, "object hydrate --class-id 1 --object-id 2 --target-class-id 3 --max-depth 2 --path-limit 1 --output json").await.unwrap();
@@ -353,13 +395,17 @@ fn runtime_update(group: &str, applied: bool) -> Value {
 async fn observation_controls_use_revisioned_partial_edits_when_discovered() {
     for enabled in [true, false] {
         let transport = MockTransport::default();
-        respond(&transport, observation_catalogue(), None);
-        respond(&transport, observation_state(!enabled), None);
-        respond(&transport, observation_catalogue(), None);
-        respond(&transport, runtime_update("query_observations", true), None);
+        respond(&transport, &observation_catalogue(), None);
+        respond(&transport, &observation_state(!enabled), None);
+        respond(&transport, &observation_catalogue(), None);
+        respond(
+            &transport,
+            &runtime_update("query_observations", true),
+            None,
+        );
         let command = if enabled { "enable" } else { "disable" };
         let result = output(
-            execute(
+            &execute(
                 &transport,
                 &format!("admin query-observations {command} --output json"),
             )
@@ -385,12 +431,12 @@ async fn observation_controls_use_revisioned_partial_edits_when_discovered() {
 #[serial]
 async fn observation_show_returns_discovered_group_state() {
     let transport = MockTransport::default();
-    respond(&transport, observation_catalogue(), None);
+    respond(&transport, &observation_catalogue(), None);
     let state = observation_state(true);
-    respond(&transport, state.clone(), None);
+    respond(&transport, &state, None);
     assert_eq!(
         output(
-            execute(&transport, "admin query-observations show --output json")
+            &execute(&transport, "admin query-observations show --output json")
                 .await
                 .unwrap()
         ),
@@ -434,7 +480,7 @@ async fn observation_controls_never_fall_back_after_discovery_errors() {
 #[serial]
 async fn observation_controls_reject_unknown_discovery_versions() {
     let transport = MockTransport::default();
-    respond(&transport, json!({"schema_version":2,"groups":[]}), None);
+    respond(&transport, &json!({"schema_version":2,"groups":[]}), None);
     assert!(execute(&transport, "admin query-observations enable")
         .await
         .is_err());
@@ -445,9 +491,9 @@ async fn observation_controls_reject_unknown_discovery_versions() {
 #[serial]
 async fn observation_controls_do_not_retry_revision_conflicts() {
     let transport = MockTransport::default();
-    respond(&transport, observation_catalogue(), None);
-    respond(&transport, observation_state(false), None);
-    respond(&transport, observation_catalogue(), None);
+    respond(&transport, &observation_catalogue(), None);
+    respond(&transport, &observation_state(false), None);
+    respond(&transport, &observation_catalogue(), None);
     transport.push_response(
         TransportResponse::json(
             StatusCode::PRECONDITION_FAILED,
@@ -476,10 +522,10 @@ fn activity(offset: usize, next: Option<usize>) -> Value {
 #[serial]
 async fn credential_activity_preserves_evidence_and_uses_bounded_offsets() {
     let transport = MockTransport::default();
-    respond(&transport, service_account(), None);
-    respond(&transport, activity(0, Some(1)), None);
-    respond(&transport, activity(1, None), None);
-    let value = output(execute(&transport, "service-account token activity --name collector --token-id 42 --limit 1 --all --output json | JQ '.'").await.unwrap());
+    respond(&transport, &service_account(), None);
+    respond(&transport, &activity(0, Some(1)), None);
+    respond(&transport, &activity(1, None), None);
+    let value = output(&execute(&transport, "service-account token activity --name collector --token-id 42 --limit 1 --all --output json | JQ '.'").await.unwrap());
     assert_eq!(value["sources"].as_array().unwrap().len(), 2);
     assert_eq!(value["creation"]["issuance_method"], "creation");
     assert_eq!(value["collection_enabled"], false);
@@ -504,9 +550,9 @@ async fn credential_activity_preserves_evidence_and_uses_bounded_offsets() {
         page
     }] {
         let transport = MockTransport::default();
-        respond(&transport, service_account(), None);
-        respond(&transport, activity(0, Some(1)), None);
-        respond(&transport, second, None);
+        respond(&transport, &service_account(), None);
+        respond(&transport, &activity(0, Some(1)), None);
+        respond(&transport, &second, None);
         assert!(execute(
             &transport,
             "service-account token activity --name collector --token-id 42 --limit 1 --all"
@@ -521,7 +567,7 @@ async fn credential_activity_preserves_evidence_and_uses_bounded_offsets() {
 #[serial]
 async fn history_listing_tables_have_revision_columns_and_json_keeps_data() {
     let transport = MockTransport::default();
-    respond(&transport, json!([object_history(2)]), None);
+    respond(&transport, &json!([object_history(2)]), None);
     let result = execute(&transport, "history object --class-id 1 --object-id 2")
         .await
         .unwrap()
@@ -537,9 +583,9 @@ async fn history_listing_tables_have_revision_columns_and_json_keeps_data() {
         assert!(result.contains(field), "{result}");
     }
     let transport = MockTransport::default();
-    respond(&transport, json!([object_history(2)]), None);
+    respond(&transport, &json!([object_history(2)]), None);
     let value = output(
-        execute(
+        &execute(
             &transport,
             "history object --class-id 1 --object-id 2 --output json",
         )
@@ -562,11 +608,11 @@ async fn history_prefix_fetches_every_marker_page_and_complete_matching_snapshot
         let mut second = object_history(2);
         second["op"] = json!("update");
         second["data"] = json!({"memory": 580});
-        respond(&transport, json!([first]), Some("older"));
-        respond(&transport, json!([second]), None);
-        respond(&transport, json!([first, second]), None);
+        respond(&transport, &json!([first]), Some("older"));
+        respond(&transport, &json!([second]), None);
+        respond(&transport, &json!([first, second]), None);
         let result = output(
-            execute(
+            &execute(
                 &transport,
                 &format!("{command} --class-id 1 --object-id 2 --at 2026-10 --output json"),
             )
@@ -596,9 +642,9 @@ async fn history_prefix_fetches_every_marker_page_and_complete_matching_snapshot
 #[serial]
 async fn history_prefix_without_changes_returns_an_empty_result() {
     let transport = MockTransport::default();
-    respond(&transport, json!([]), None);
+    respond(&transport, &json!([]), None);
     let result = output(
-        execute(
+        &execute(
             &transport,
             "history class --class-id 1 --at 2026-10-23T15 --include-total --output json",
         )
@@ -615,10 +661,10 @@ async fn history_prefix_without_changes_returns_an_empty_result() {
 async fn exact_and_relative_history_times_use_as_of_endpoints() {
     for at in ["2026-10-23T00:00:00Z", "1d3h44m1s", "-1d3h44m1s"] {
         let transport = MockTransport::default();
-        respond(&transport, object_history(2), None);
+        respond(&transport, &object_history(2), None);
         let before = Utc::now() - ChronoDuration::seconds(99_841);
         let result = output(
-            execute(
+            &execute(
                 &transport,
                 &format!("history show --class-id 1 --object-id 2 --at {at} --output json"),
             )
@@ -656,7 +702,7 @@ async fn history_listing_displays_nested_field_changes() {
     after["revision"] = json!(3);
     after["history_id"] = json!(90002);
     after["data"] = json!({"memory": {"total": "581 GB"}});
-    respond(&transport, json!([after, before]), None);
+    respond(&transport, &json!([after, before]), None);
     let result = execute(&transport, "history object --class-id 1 --object-id 2")
         .await
         .unwrap()
@@ -672,8 +718,8 @@ async fn history_listing_displays_nested_field_changes() {
 #[serial]
 async fn credential_activity_text_displays_creation_and_sources_as_nested_fields() {
     let transport = MockTransport::default();
-    respond(&transport, service_account(), None);
-    respond(&transport, activity(0, None), None);
+    respond(&transport, &service_account(), None);
+    respond(&transport, &activity(0, None), None);
     let result = execute(
         &transport,
         "service-account token activity --name collector --token-id 42",
@@ -713,10 +759,10 @@ async fn credential_activity_accepts_a_positional_token_after_an_owner_option() 
         "user token activity collector 42",
     ] {
         let transport = MockTransport::default();
-        respond(&transport, service_account(), None);
-        respond(&transport, activity(0, None), None);
+        respond(&transport, &service_account(), None);
+        respond(&transport, &activity(0, None), None);
         let value = output(
-            execute(&transport, &format!("{command} --output json"))
+            &execute(&transport, &format!("{command} --output json"))
                 .await
                 .unwrap(),
         );
@@ -732,8 +778,8 @@ async fn credential_activity_accepts_a_positional_token_after_an_owner_option() 
 #[serial]
 async fn credential_activity_summary_pipeline_does_not_offer_next_page() {
     let transport = MockTransport::default();
-    respond(&transport, service_account(), None);
-    respond(&transport, activity(0, Some(1)), None);
+    respond(&transport, &service_account(), None);
+    respond(&transport, &activity(0, Some(1)), None);
     let result = execute(
         &transport,
         "service-account token activity --name collector --token-id 42 | JQ '.sources | length'",
@@ -751,12 +797,12 @@ async fn object_history_accepts_a_positional_object_after_a_class_selector() {
     for selector in ["--class-id 1", "--class Hosts", "Hosts"] {
         let transport = MockTransport::default();
         if selector != "--class-id 1" {
-            respond(&transport, class_history(), None);
+            respond(&transport, &class_history(), None);
         }
-        respond(&transport, json!([object_history(2)]), None);
-        respond(&transport, json!([object_history(2)]), None);
+        respond(&transport, &json!([object_history(2)]), None);
+        respond(&transport, &json!([object_history(2)]), None);
         let value = output(
-            execute(
+            &execute(
                 &transport,
                 &format!("history object {selector} 123 --output json"),
             )
@@ -786,11 +832,11 @@ async fn related_object_lists_preserve_filters_across_pages_and_computed_modes()
         let mut second = first.clone();
         second["id"] = json!(999);
         second["name"] = json!("host-2");
-        respond(&transport, class, None);
-        respond(&transport, json!([first]), Some("next-page"));
-        respond(&transport, json!([second]), None);
+        respond(&transport, &class, None);
+        respond(&transport, &json!([first]), Some("next-page"));
+        respond(&transport, &json!([second]), None);
         let command = format!("object list --class Hosts --related 'room=Server Rooms / ø &=1' --related-id rack=42 --related-depth room=2 --related-where room.name equals 'B 701' --related-where room.data.floor gte 3 --related-where rack.name not_equals retired --where name contains host --limit 1 --all {options} --output json | P name");
-        let result = output(execute(&transport, &command).await.unwrap());
+        let result = output(&execute(&transport, &command).await.unwrap());
         assert_eq!(result, json!([{"name":"host-1"},{"name":"host-2"}]));
         let requests = transport.requests();
         assert_eq!(requests.len(), 3);
@@ -857,11 +903,11 @@ async fn discovered_runtime_field_is_patched_without_replacing_other_values() {
     let transport = MockTransport::default();
     respond(
         &transport,
-        json!({"schema_version":1,"groups":[{"key":"future_policy","title":"Future policy","description":"A new server policy","requires_local_admin":false,"takes_effect":"next_request","read_only_reason":null,"patch_supported":true,"schema":{"properties":{"new_option":{"type":"integer"}}}}]}),
+        &json!({"schema_version":1,"groups":[{"key":"future_policy","title":"Future policy","description":"A new server policy","requires_local_admin":false,"takes_effect":"next_request","read_only_reason":null,"patch_supported":true,"schema":{"properties":{"new_option":{"type":"integer"}}}}]}),
         None,
     );
-    respond(&transport, runtime_update("future_policy", false), None);
-    let result = output(execute(&transport,
+    respond(&transport, &runtime_update("future_policy", false), None);
+    let result = output(&execute(&transport,
         "admin settings set --group future_policy --expected-revision 4 --changes '{\"new_option\":10}' --output json").await.unwrap());
     assert_eq!(result["committed_revision"], 5);
     let requests = transport.requests();
@@ -892,7 +938,7 @@ async fn runtime_discovery_blocks_unsupported_workflows() {
     let transport = MockTransport::default();
     respond(
         &transport,
-        json!({"schema_version":1,"groups":[{"key":"authentication","title":"Authentication","description":"Provider settings","schema":{},"requires_local_admin":true,"takes_effect":"next_login","patch_supported":false,"read_only_reason":"Use preflight"}]}),
+        &json!({"schema_version":1,"groups":[{"key":"authentication","title":"Authentication","description":"Provider settings","schema":{},"requires_local_admin":true,"takes_effect":"next_login","patch_supported":false,"read_only_reason":"Use preflight"}]}),
         None,
     );
     assert!(execute(&transport, "admin settings set --group authentication --expected-revision 1 --changes '{\"providers\":[]}'").await.is_err());
@@ -903,9 +949,9 @@ async fn runtime_discovery_blocks_unsupported_workflows() {
 #[serial]
 async fn runtime_reset_returns_committed_revision() {
     let transport = MockTransport::default();
-    respond(&transport, runtime_update("pagination", true), None);
+    respond(&transport, &runtime_update("pagination", true), None);
     let result = output(
-        execute(
+        &execute(
             &transport,
             "admin settings reset --group pagination --expected-revision 4 --output json",
         )
@@ -929,11 +975,11 @@ async fn runtime_describe_preserves_server_help_for_future_fields() {
     let descriptor = json!({"key":"future_policy", "title":"Future policy", "description":"A new server policy", "patch_supported":true,"requires_local_admin":false,"takes_effect":"next_request","read_only_reason":null, "schema":{"properties":{"mode":{"type":"string", "title":"Operating mode", "description":"Choose resource use", "enum":["fast"], "x-enum-descriptions":{"fast":"Prefer speed with more resource use"}}}}});
     respond(
         &transport,
-        json!({"schema_version":1,"groups":[descriptor]}),
+        &json!({"schema_version":1,"groups":[descriptor]}),
         None,
     );
     let result = output(
-        execute(
+        &execute(
             &transport,
             "admin settings describe --group future_policy --output json",
         )
@@ -948,7 +994,7 @@ async fn runtime_describe_preserves_server_help_for_future_fields() {
 #[serial]
 async fn runtime_describe_reports_an_unadvertised_group() {
     let transport = MockTransport::default();
-    respond(&transport, json!({"schema_version":1,"groups":[]}), None);
+    respond(&transport, &json!({"schema_version":1,"groups":[]}), None);
     assert!(matches!(
         execute(&transport, "admin settings describe --group missing").await,
         Err(AppError::InvalidOption(_))

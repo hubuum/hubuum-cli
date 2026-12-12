@@ -12,6 +12,7 @@ mod admin;
 mod alias;
 mod audit;
 pub(crate) mod auth;
+mod authentication;
 pub(crate) mod backup;
 mod builder;
 mod class;
@@ -316,7 +317,7 @@ pub fn validate_missing_options<C: CommandArgs>(tokens: &CommandTokenizer) -> Re
             trace!("Long not found: {long}");
         }
 
-        missing_options.push(opt.name.clone());
+        missing_options.push(opt.name);
     }
 
     if !missing_options.is_empty() {
@@ -336,7 +337,7 @@ pub fn validate_not_both_short_and_long_set<C: CommandArgs>(
         if let Some(short) = opt.short_without_dash() {
             if let Some(long) = opt.long_without_dashes() {
                 if tokenpairs.contains_key(&short) && tokenpairs.contains_key(&long) {
-                    duplicate_options.push(opt.name.clone());
+                    duplicate_options.push(opt.name);
                 }
             }
         }

@@ -196,7 +196,7 @@ impl HubuumGateway {
     pub fn service_account_token_clone(
         &self,
         name: &str,
-        input: CloneTokenInput,
+        input: &CloneTokenInput,
     ) -> Result<CloneTokenOutcome, AppError> {
         let client = self.client();
         let handle = client_call("service_accounts.get_by_name", || {
@@ -409,7 +409,7 @@ mod tests {
         let outcome = gateway
             .service_account_token_clone(
                 "mi-ansible-facts",
-                CloneTokenInput::new(20.try_into().unwrap()).revoke_source(true),
+                &CloneTokenInput::new(20.try_into().unwrap()).revoke_source(true),
             )
             .expect("token clone should succeed");
 
@@ -500,8 +500,7 @@ mod tests {
             .service_account_token_renew(
                 "mi-ansible-facts",
                 20.try_into().unwrap(),
-                RenewTokenInput::new(Some("2026-12-31T23:59:59Z".to_string()))
-                    .expect("expiry should parse"),
+                RenewTokenInput::new(Some("2026-12-31T23:59:59Z")).expect("expiry should parse"),
             )
             .expect("token renewal should succeed");
 

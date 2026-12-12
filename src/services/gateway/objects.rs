@@ -468,7 +468,9 @@ impl HubuumGateway {
             .map(|item| labels.computed(item))
             .collect::<Result<Vec<_>, _>>()?;
         sort_objects_locally(&mut items, sorts);
-        let total_count = query.include_total.then_some(items.len() as u64);
+        let total_count = query
+            .include_total
+            .then(|| u64::try_from(items.len()).expect("collection length fits in u64"));
         if !query.fetches_all() {
             if let Some(limit) = query.limit {
                 items.truncate(limit.effective());
@@ -882,7 +884,7 @@ mod tests {
                         "id": 9,
                         "name": "Hosts",
                         "description": "",
-                        "collection": collection.clone(),
+                        "collection": collection,
                         "json_schema": null,
                         "validate_schema": null,
                         "revision": 1,
@@ -969,7 +971,7 @@ mod tests {
             "id": 9,
             "name": "LegacyHosts",
             "description": "",
-            "collection": collection.clone(),
+            "collection": collection,
             "json_schema": null,
             "validate_schema": null,
             "revision": 1,
@@ -991,7 +993,7 @@ mod tests {
             "id": 10,
             "name": "Hosts",
             "description": "",
-            "collection": collection.clone(),
+            "collection": collection,
             "json_schema": null,
             "validate_schema": null,
             "revision": 1,

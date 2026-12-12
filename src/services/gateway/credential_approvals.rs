@@ -5,12 +5,14 @@ use std::path::{Path, PathBuf};
 
 use hubuum_client::{
     blocking::Client, client::sync::ApprovedCredentialOperation, Authenticated,
-    CredentialOperation, NewTokenRequest, PrincipalId, RenewTokenRequest, Token, TokenId,
+    AuthenticationInteractionRequest, AuthenticationProviderId, CredentialOperation,
+    NewTokenRequest, PrincipalId, RenewTokenRequest, SessionClientId, Token, TokenId,
 };
 use rpassword::prompt_password;
 use serde::de::DeserializeOwned;
 use serde_json::{to_string, to_value, Value};
 
+use crate::authentication::{interaction_error, InteractionDriver};
 use crate::diagnostics::client_call;
 use crate::errors::AppError;
 
@@ -20,6 +22,10 @@ pub(crate) enum CredentialApprovalSource {
     Unavailable,
     Prompt,
     File(PathBuf),
+    Provider {
+        provider: AuthenticationProviderId,
+        no_browser: bool,
+    },
 }
 
 impl CredentialApprovalSource {
@@ -38,6 +44,10 @@ impl CredentialApprovalSource {
                 prompt_password("Your current password to approve this operation: ")?
             }
             Self::File(path) => read_password_file(path)?,
+            Self::Provider { provider, no_browser } => {
+                return approve_with_provider(client, operation, description, provider, *no_browser)
+                    .map_err(|error| AppError::CredentialApproval(Box::new(error)));
+            }
         };
         if password.is_empty() {
             return Err(AppError::CommandExecutionError(
@@ -48,10 +58,40 @@ impl CredentialApprovalSource {
         client_call("credential_approvals.approve", || {
             client.credential_approvals().approve(password, operation)
         })
-        .map_err(|error| {
-            AppError::CommandExecutionError(format!("Credential approval failed: {error}"))
-        })
+        .map_err(|error| AppError::CredentialApproval(Box::new(error.into())))
     }
+}
+
+fn approve_with_provider<T: DeserializeOwned>(
+    client: &Client<Authenticated>,
+    operation: CredentialOperation<T>,
+    description: &str,
+    provider: &AuthenticationProviderId,
+    no_browser: bool,
+) -> Result<ApprovedCredentialOperation<T>, AppError> {
+    eprintln!("Credential operation: {description}");
+    let driver = InteractionDriver::new()?;
+    let request = AuthenticationInteractionRequest::new(
+        SessionClientId::new("hubuum-cli")?,
+        provider.clone(),
+    )
+    .hosted_browser();
+    let mut flow = client_call("client.begin_credential_approval_interaction", || {
+        client.begin_credential_approval_interaction(request, operation)
+    })
+    .map_err(interaction_error)?;
+    if let Err(error) = driver.browser(&mut flow, no_browser) {
+        let _ = flow.cancel();
+        return Err(error);
+    }
+    if let Err(error) = driver.check_cancelled() {
+        let _ = flow.cancel();
+        return Err(error);
+    }
+    let approved =
+        client_call("approval.complete", || flow.complete()).map_err(interaction_error)?;
+    driver.check_cancelled()?;
+    Ok(approved)
 }
 
 fn read_password_file(path: &Path) -> Result<String, AppError> {
@@ -169,6 +209,7 @@ impl super::HubuumGateway {
 mod tests {
     use super::*;
     use crate::services::{HubuumGateway, NewTokenInput};
+    use chrono::{Duration, Utc};
     use hubuum_client::{MockTransport, TransportResponse};
     use reqwest::StatusCode;
     use serde_json::{from_slice, json, Value};
@@ -285,6 +326,115 @@ mod tests {
             use std::os::unix::fs::PermissionsExt;
             std::fs::set_permissions(file.path(), std::fs::Permissions::from_mode(0o644)).unwrap();
             assert!(read_password_file(file.path()).is_err());
+        }
+    }
+
+    #[test]
+    fn rejected_approval_password_does_not_expire_the_current_session() {
+        let transport = MockTransport::default();
+        user_response(&transport);
+        rejection(&transport, "reauthentication_required");
+        transport.push_response(TransportResponse::json(StatusCode::UNAUTHORIZED, &json!({
+            "error": "Unauthorized", "message": "Approval failed", "reason": "invalid_credentials"
+        })).unwrap());
+        let (gateway, _password_file) = fixture(&transport);
+        let error = gateway.user_token_create("alice", input()).unwrap_err();
+        assert!(matches!(error, AppError::CredentialApproval(_)));
+        assert!(!error.is_unauthorized());
+        assert_eq!(transport.requests().len(), 3);
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn provider_approval_failures_never_restart_login_or_send_the_mutation() {
+        let fixture: Value = serde_json::from_str(include_str!(
+            "../../../tests/fixtures/authentication/fixtures.json"
+        ))
+        .unwrap();
+        let cases = fixture["cases"].as_array().unwrap();
+        let id = "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa";
+        for name in [
+            "unsupported_freshness",
+            "denial",
+            "wrong_secret",
+            "expiry_reclaimed",
+            "wrong_approval_operation",
+            "wrong_originating_credential",
+        ] {
+            let case = cases.iter().find(|case| case["id"] == name).unwrap();
+            let response = &case["response"];
+            let status = u16::try_from(response["status"].as_u64().unwrap()).unwrap();
+            let transport = MockTransport::default();
+            let expiry = Utc::now() + Duration::minutes(5);
+            let stage = case["operation_id"].as_str().unwrap();
+            let mut expected = vec!["interactions"];
+            if stage != "beginInteraction" {
+                transport.push_response(TransportResponse::json(StatusCode::CREATED, &json!({
+                    "interaction_version":1, "id":id,"redemption_secret":format!("hai1.{}", "a".repeat(64)),
+                    "expires_at":expiry,"interval_seconds":1,
+                    "next":{"kind":"browser","verification_uri":"https://example.invalid/verify","user_code":"PUBLIC-CODE"}
+                })).unwrap());
+                expected.push("status");
+            }
+            if stage == "completeInteraction" {
+                transport.push_response(
+                    TransportResponse::json(
+                        StatusCode::OK,
+                        &json!({
+                            "id":id, "state":"ready", "expires_at":expiry
+                        }),
+                    )
+                    .unwrap(),
+                );
+                expected.push("complete");
+            }
+            transport.push_response(
+                TransportResponse::json(StatusCode::from_u16(status).unwrap(), &response["body"])
+                    .unwrap(),
+            );
+            if stage == "interactionStatus" {
+                let cancel = cases
+                    .iter()
+                    .find(|case| case["operation_id"] == "cancelInteraction")
+                    .unwrap();
+                assert_eq!(cancel["response"]["status"], 204);
+                transport.push_response(TransportResponse::empty(StatusCode::NO_CONTENT));
+                expected.push("cancel");
+            }
+            let client = Client::builder_from_url("https://example.invalid")
+                .unwrap()
+                .with_transport(Arc::new(transport.clone()))
+                .build()
+                .unwrap()
+                .authenticate(Token::new("private-originating-bearer"));
+            let source = CredentialApprovalSource::Provider {
+                provider: AuthenticationProviderId::new(id).unwrap(),
+                no_browser: true,
+            };
+            let error = source
+                .approve(
+                    &client,
+                    CredentialOperation::create_token(
+                        PrincipalId::new(42).unwrap(),
+                        NewTokenRequest::new().name("fixture"),
+                    ),
+                    "fixture token creation",
+                )
+                .expect_err("fixture error must be explicit");
+            assert!(
+                !error.is_unauthorized(),
+                "{name} must not trigger REPL login"
+            );
+            assert!(!format!("{error:?}").contains("private-originating-bearer"));
+            if name == "unsupported_freshness" {
+                assert!(error.to_string().contains("capability_unsupported"));
+            }
+            let requests = transport.requests();
+            let actual: Vec<_> = requests
+                .iter()
+                .map(|r| r.url.path().rsplit('/').next().unwrap())
+                .collect();
+            assert_eq!(actual, expected, "{name}");
         }
     }
 }

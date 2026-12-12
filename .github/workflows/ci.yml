@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - project/auth-support
     tags:
       - "v*"
   pull_request:
@@ -53,7 +54,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: DavidAnson/markdownlint-cli2-action@696eb3f2509270d7b882d2aa68347bc676e7af34 # v25.0.0
+      - uses: DavidAnson/markdownlint-cli2-action@3ce8f712b5d8f31acd8e201be6d97e3d2bb23eb7 # v25.1.0
         with:
           config: '.markdownlint.json'
           globs: '**/*.md'
@@ -206,6 +207,29 @@ jobs:
           fi
           dist/bin/hubuum-cli --version
 
+
+      - name: Prepare authentication candidate
+        if: github.ref == 'refs/heads/project/auth-support' || github.base_ref == 'project/auth-support'
+        env:
+          SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/auth-candidate"
+          cp dist/bin/hubuum-cli "$RUNNER_TEMP/auth-candidate/hubuum-cli-linux-arm64"
+          git archive --format=tar.gz --output="$RUNNER_TEMP/auth-candidate/source.tar.gz" HEAD
+          git rev-parse HEAD > "$RUNNER_TEMP/auth-candidate/TESTED_COMMIT"
+          printf '%s\n' "$SOURCE_SHA" > "$RUNNER_TEMP/auth-candidate/SOURCE_COMMIT"
+          printf '%s/actions/runs/%s/attempts/%s\n' "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > "$RUNNER_TEMP/auth-candidate/WORKFLOW_RUN"
+          (cd "$RUNNER_TEMP/auth-candidate" && sha256sum ./* > SHA256SUMS)
+      - name: Retain authentication candidate
+        if: github.ref == 'refs/heads/project/auth-support' || github.base_ref == 'project/auth-support'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: auth-candidate-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/auth-candidate/
+          if-no-files-found: error
+          retention-days: 30
+
   backup-restore:
     needs: changes
     name: Pinned backup and restore integration
@@ -217,7 +241,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install stable Rust
-        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable 2026-10-22
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable 2026-12-10
 
       - name: Cache cargo and target directories
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -385,7 +409,7 @@ jobs:
 
       - name: Install stable Rust toolchain
         if: matrix.platform.kind == 'native'
-        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable 2026-10-22
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable 2026-12-10
         with:
           targets: ${{ matrix.platform.target }}
 
@@ -578,7 +602,7 @@ jobs:
           fi
 
       - name: Publish GitHub release
-        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           tag_name: ${{ github.ref == 'refs/heads/main' && 'main-latest' || github.ref_name }}
           name: ${{ github.ref == 'refs/heads/main' && 'main' || github.ref_name }}

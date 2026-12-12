@@ -156,10 +156,10 @@ fn inspect_class_fields(
     let inventory = services
         .gateway()
         .discover_class_fields(&ResourceName::new(class_name)?, &options)?;
-    render_class_fields(inventory)
+    render_class_fields(&inventory)
 }
 
-fn render_class_fields(inventory: ClassFieldInventory) -> Result<(), AppError> {
+fn render_class_fields(inventory: &ClassFieldInventory) -> Result<(), AppError> {
     if !inventory.truncation.is_empty() {
         add_warning(format!("Field discovery is a bounded authorized sample ({} objects, limit {}, depth {}); limited by {}. Counts are not class totals.", inventory.sampled_objects, inventory.effective_sample_limit, inventory.max_depth, inventory.truncation.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ")))?;
     }

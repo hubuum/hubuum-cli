@@ -20,8 +20,8 @@ fn gateway(transport: &MockTransport) -> HubuumGateway {
     ))
 }
 
-fn respond(transport: &MockTransport, value: Value) {
-    transport.push_response(TransportResponse::json(StatusCode::OK, &value).unwrap());
+fn respond(transport: &MockTransport, value: &Value) {
+    transport.push_response(TransportResponse::json(StatusCode::OK, value).unwrap());
 }
 
 #[test]
@@ -29,7 +29,7 @@ fn system_subscription_names_are_exact_and_never_fall_back_to_collection_routes(
     let transport = MockTransport::default();
     respond(
         &transport,
-        json!([{
+        &json!([{
             "id":7,"sink_id":9,"name":"login alerts","description":"",
             "entity_types":["authentication"],"actions":["succeeded"],"routing":{},
             "enabled":false,"created_at":"2026-10-13T00:00:00Z","updated_at":"2026-10-13T00:00:00Z","revision":1
@@ -74,7 +74,7 @@ fn system_list_rejects_unsupported_pagination_before_network_access() {
             .contains("complete list"));
     }
     assert!(transport.requests().is_empty());
-    respond(&transport, json!([]));
+    respond(&transport, &json!([]));
     let page = gateway(&transport)
         .event_subscriptions(
             EventSubscriptionScope::System,
@@ -96,25 +96,23 @@ fn related_audit_is_opt_in_and_limited_to_class_or_object_scope() {
         include_relations: true,
         ..Default::default()
     };
+    assert!(gateway.audit_events(&AuditScope::Global, &input).is_err());
     assert!(gateway
-        .audit_events(AuditScope::Global, input.clone())
-        .is_err());
-    assert!(gateway
-        .audit_events(AuditScope::Collection(3.try_into().unwrap()), input.clone())
+        .audit_events(&AuditScope::Collection(3.try_into().unwrap()), &input)
         .is_err());
     assert!(transport.requests().is_empty());
-    respond(&transport, json!([]));
-    respond(&transport, json!([]));
+    respond(&transport, &json!([]));
+    respond(&transport, &json!([]));
     gateway
-        .audit_events(AuditScope::Class(42.try_into().unwrap()), input)
+        .audit_events(&AuditScope::Class(42.try_into().unwrap()), &input)
         .unwrap();
     gateway
         .audit_events(
-            AuditScope::Object {
+            &AuditScope::Object {
                 class_id: 42.try_into().unwrap(),
                 object_id: 7.try_into().unwrap(),
             },
-            AuditListInput::default(),
+            &AuditListInput::default(),
         )
         .unwrap();
     let requests = transport.requests();
@@ -131,11 +129,11 @@ fn preview_and_test_use_distinct_typed_routes_and_preserve_source_identity() {
     let transport = MockTransport::default();
     respond(
         &transport,
-        json!({"sink_kind":"webhook","payload":{"text":"preview"}}),
+        &json!({"sink_kind":"webhook","payload":{"text":"preview"}}),
     );
     respond(
         &transport,
-        json!({"id":1,"event_id":2,"subscription_id":7,"status":"pending","purpose":"test",
+        &json!({"id":1,"event_id":2,"subscription_id":7,"status":"pending","purpose":"test",
         "attempts":0,"next_attempt_at":"2026-10-13T00:00:00Z","created_at":"2026-10-13T00:00:00Z","updated_at":"2026-10-13T00:00:00Z"}),
     );
     let request = EventNotificationRequest {

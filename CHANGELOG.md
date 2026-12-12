@@ -2,6 +2,59 @@
 
 ## [Unreleased]
 
+### Security
+
+- Require `url` 2.5.9 or later in the 2.x series to fix a stack overflow in
+  URL origin resolution.
+  [RustSec advisory RUSTSEC-2026-0592](https://rustsec.org/advisories/RUSTSEC-2026-0592.html)
+
+### Added
+
+- Typed provider discovery, browser/remote-browser login, SDK-owned
+  polling and exact-family cancellation/response-loss cleanup, with existing
+  file/keychain/memory session storage and serialized renewal.
+- Runtime LDAP/OIDC/OAuth complete-state configuration from protected files or
+  stdin, non-provisioning sign-in verification, exact fresh-approved activation,
+  source/lock/revision/replica inspection and public callback registration details.
+- Provider-bound fresh approvals, current-principal token creation without an
+  ambiguous display-name lookup, and manual membership changes by immutable IDs.
+  Provider-managed groups stay read-only and local authentication stays enabled.
+- Additional verified root CA configuration and an explicit portable profile
+  directory (`HUBUUM_CLI_PROFILE_DIR`) for separate configuration/filesystem state.
+- Configure a separate trusted public browser origin for an internal API address,
+  and provide a local administrator password in protected candidate input when
+  assigning deployment-managed provider secret references.
+
+### Changed
+
+- **Breaking behavior:** noninteractive password prompts are rejected. Scripts
+  that previously relied on a controlling terminal while piping stdin must use
+  an existing session, protected credential configuration, or a token file.
+  Noninteractive browser login requires explicit `--auth-provider` and
+  `--no-browser`; unsupported capabilities never trigger password fallback.
+- **Breaking server upgrade:** the CLI now uses published `hubuum_client` 0.22.0
+  and targets Hubuum server v0.0.25. Back up the database and configuration,
+  stop all API and worker replicas, apply the server's offline migrations and
+  reconcile role grants before starting matching binaries. See the
+  [server upgrade instructions](https://hubuum.github.io/hubuum/v0.0.25/security_candidates/#upgrade-and-recovery).
+- Update Rust dependencies, GitHub Actions, the builder image, and the disposable
+  PostgreSQL integration fixture.
+
+### Fixed
+
+- Isolate provider sessions from legacy scopes with the same name. Existing
+  legacy logins keep their cache. Users of earlier preview builds should log
+  out of provider sessions before upgrading and sign in again with
+  `--auth-provider`.
+- Keep login locks free during browser visits and password prompts. A failed
+  fresh approval returns to the REPL without starting a new login.
+- Validate provider IDs, trusted browser origins and TOML integer limits before
+  writing configuration. Show authentication overrides and retain them on reload.
+- Preserve structured authentication settings and manual group membership
+  results in JSON Lines output and pipelines.
+- Preserve LDAP freshness settings and OAuth profile headers in authentication
+  provider inspection, so complete candidate updates can retain existing values.
+
 <!-- markdownlint-disable-next-line MD033 -->
 <span id="v0-0-23"></span>
 

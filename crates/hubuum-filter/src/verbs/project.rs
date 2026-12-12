@@ -26,14 +26,14 @@ pub(crate) fn project_envelope(
             project_value(&envelope.value, terms),
             output_columns(terms),
         )),
-        OutputShape::Groups => project_group_rows(envelope, terms),
+        OutputShape::Groups => project_group_rows(&envelope, terms),
         OutputShape::Values | OutputShape::Empty => Ok(envelope),
         OutputShape::Lines => unreachable!("line output is handled before semantic projection"),
     }
 }
 
 pub(crate) fn value_envelope(
-    envelope: OutputEnvelope,
+    envelope: &OutputEnvelope,
     selector: &Selector,
 ) -> Result<OutputEnvelope, PipelineError> {
     let values = match envelope.shape {
@@ -46,7 +46,7 @@ pub(crate) fn value_envelope(
             .into_iter()
             .cloned()
             .collect(),
-        OutputShape::Groups => group_summary_rows(&envelope)?
+        OutputShape::Groups => group_summary_rows(envelope)?
             .iter()
             .flat_map(|row| select_values(row, selector))
             .cloned()
@@ -127,7 +127,7 @@ pub(crate) fn project_value(value: &Value, terms: &[ProjectTerm]) -> Value {
 }
 
 fn project_group_rows(
-    envelope: OutputEnvelope,
+    envelope: &OutputEnvelope,
     terms: &[ProjectTerm],
 ) -> Result<OutputEnvelope, PipelineError> {
     let groups = array_values(&envelope.value)?;

@@ -264,7 +264,7 @@ impl SearchCommand {
             let mut rendered_resource = false;
             let done = services
                 .gateway()
-                .structured_search_stream(request, |event| {
+                .structured_search_stream(&request, |event| {
                     if json {
                         events.push(event);
                     } else if format == RenderFormat::Jsonl && !pipeline {
@@ -292,7 +292,7 @@ impl SearchCommand {
         } else {
             let response = services
                 .gateway()
-                .structured_search(request, self.all.unwrap_or(false))?;
+                .structured_search(&request, self.all.unwrap_or(false))?;
             let kind = response.kind()?;
             if matches!(desired_format(tokens)?, OutputFormat::Json) {
                 append_json(&response)?;
@@ -325,7 +325,7 @@ impl SearchCommand {
             }
             let mut json = String::new();
             File::open(path)?
-                .take(MAX_REQUEST_BYTES as u64 + 1)
+                .take(u64::try_from(MAX_REQUEST_BYTES).expect("64 KiB fits in u64") + 1)
                 .read_to_string(&mut json)?;
             return SearchRequest::parse(&json).map_err(invalid);
         }

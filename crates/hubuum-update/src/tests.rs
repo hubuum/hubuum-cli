@@ -161,7 +161,7 @@ fn archive(platform: Platform) -> Vec<u8> {
     } else {
         let mut tar = Builder::new(GzEncoder::new(Vec::new(), Compression::default()));
         let mut header = Header::new_gnu();
-        header.set_size(PAYLOAD.len() as u64);
+        header.set_size(u64::try_from(PAYLOAD.len()).unwrap());
         header.set_mode(0o755);
         header.set_cksum();
         tar.append_data(&mut header, platform.binary_name(), PAYLOAD)

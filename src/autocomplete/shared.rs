@@ -343,11 +343,7 @@ fn file_path_candidates(prefix: &str) -> Vec<String> {
     let lookup_path = Path::new(&lookup_prefix);
     let ends_with_separator = lookup_prefix.ends_with(MAIN_SEPARATOR);
     let (lookup_dir, typed_dir, active_prefix) = if ends_with_separator {
-        (
-            lookup_path.to_path_buf(),
-            typed_prefix.clone(),
-            String::new(),
-        )
+        (lookup_path.to_path_buf(), typed_prefix, String::new())
     } else {
         let lookup_dir = lookup_path
             .parent()

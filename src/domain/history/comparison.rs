@@ -96,14 +96,14 @@ impl HistoryComparison {
 mod tests {
     use super::*;
 
-    fn record(id: i64, op: &str, data: serde_json::Value) -> HistoryRecord {
+    fn record(id: i64, op: &str, data: &serde_json::Value) -> HistoryRecord {
         HistoryRecord::new(json!({"history_id": id, "op": op, "data": data})).unwrap()
     }
 
     #[test]
     fn previous_and_latest_comparisons_have_explicit_value_directions() {
-        let old = record(1, "insert", json!({"memory": 580, "gone": null}));
-        let new = record(2, "update", json!({"memory": 581, "added": true}));
+        let old = record(1, "insert", &json!({"memory": 580, "gone": null}));
+        let new = record(2, "update", &json!({"memory": 581, "added": true}));
         let expected = "+ /data/added: true\n- /data/gone: null\n  /data/memory: 580 → 581";
         assert_eq!(
             HistoryComparison::Previous.summarize(&new, Some(&old)),
@@ -117,7 +117,7 @@ mod tests {
             HistoryComparison::Latest.summarize(&new, Some(&new)),
             "Latest retained entry"
         );
-        let unchanged = record(3, "update", new.snapshot()["data"].clone());
+        let unchanged = record(3, "update", &new.snapshot()["data"]);
         assert_eq!(
             HistoryComparison::Previous.summarize(&unchanged, Some(&new)),
             "No field changes"
@@ -126,9 +126,9 @@ mod tests {
 
     #[test]
     fn creation_missing_baselines_deletion_and_restoration_are_distinct() {
-        let created = record(1, "insert", json!({"memory": 580}));
-        let deleted = record(2, "delete", json!({"memory": 580}));
-        let restored = record(3, "update", json!({"memory": 581}));
+        let created = record(1, "insert", &json!({"memory": 580}));
+        let deleted = record(2, "delete", &json!({"memory": 580}));
+        let restored = record(3, "update", &json!({"memory": 581}));
         assert_eq!(
             HistoryComparison::Previous.summarize(&created, None),
             "Created\n+ /data/memory: 580"

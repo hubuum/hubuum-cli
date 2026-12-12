@@ -33,16 +33,16 @@ const CANCEL_PAGINATION_HOST_COMMAND: &str = "__hubuum_cancel_pagination__";
 
 pub async fn run(app: Arc<AppRuntime>, session: SharedReplState) -> Result<(), AppError> {
     let runtime = Handle::current();
-    let join = spawn(move || run_thread(runtime, app, session));
+    let join = spawn(move || run_thread(&runtime, &app, &session));
 
     join.join()
         .map_err(|_| AppError::CommandExecutionError("REPL thread panicked".to_string()))?
 }
 
 fn run_thread(
-    runtime: Handle,
-    app: Arc<AppRuntime>,
-    session: SharedReplState,
+    runtime: &Handle,
+    app: &Arc<AppRuntime>,
+    session: &SharedReplState,
 ) -> Result<(), AppError> {
     let _background_guard = BackgroundGuard::new(app.services.background());
     let history = Box::new(
@@ -94,14 +94,14 @@ fn run_thread(
 
     loop {
         let prompt = ReplPrompt {
-            left: app.prompt(&session),
+            left: app.prompt(session),
         };
 
         let signal = editor
             .read_line(&prompt)
             .map_err(|err| AppError::ReplError(err.to_string()))?;
 
-        if handle_host_signal(&signal, &session) {
+        if handle_host_signal(&signal, session) {
             continue;
         }
 
@@ -116,16 +116,16 @@ fn run_thread(
                     line
                 };
                 let exit_repl = runtime.block_on(present_command(
-                    &session,
-                    execute_repl_line(app.clone(), &session, &effective_line),
+                    session,
+                    execute_repl_line(app.clone(), session, &effective_line),
                 )) == Ok(ScopeAction::ExitRepl);
                 if exit_repl {
                     break;
                 }
             }
             Signal::CtrlD => break,
-            Signal::CtrlC => {
-                clear_pending_pagination(&session);
+            Signal::CtrlC(_) => {
+                clear_pending_pagination(session);
                 continue;
             }
             _ => continue,

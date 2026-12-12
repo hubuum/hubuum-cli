@@ -86,7 +86,7 @@ impl HubuumGateway {
         let input = match input {
             HistoryInput::At { at, include_total } => {
                 if at.end().is_some() {
-                    return self.history_in_window(scope, at, include_total);
+                    return self.history_in_window(scope, &at, include_total);
                 }
                 let record = self.history_record_at(scope, at.start())?;
                 return Ok(PagedResult {
@@ -108,7 +108,7 @@ impl HubuumGateway {
     fn history_in_window(
         &self,
         scope: ResourceScope,
-        at: HistoryTime,
+        at: &HistoryTime,
         include_total: bool,
     ) -> Result<PagedResult<HistoryRecord>, AppError> {
         // Resolve live names once so every entry belongs to the same identity.
@@ -117,7 +117,7 @@ impl HubuumGateway {
         let markers = self
             .historical_view(
                 scope.clone(),
-                HistoricalQuery::Timeline(
+                &HistoricalQuery::Timeline(
                     HistoryTimelineOptions::default().window(Some(at.start()), at.end())?,
                 ),
                 HistoryPageOptions::default().limit(250)?,
@@ -145,7 +145,8 @@ impl HubuumGateway {
             items: HistoryRecord::with_changes(items),
             next_cursor: None,
             returned_count: count,
-            total_count: include_total.then_some(count as u64),
+            total_count: include_total
+                .then(|| u64::try_from(count).expect("collection length fits in u64")),
         })
     }
 
@@ -209,12 +210,12 @@ impl HubuumGateway {
     pub fn historical_view(
         &self,
         scope: ResourceScope,
-        query: HistoricalQuery,
+        query: &HistoricalQuery,
         page: HistoryPageOptions,
         selection: PageSelection,
     ) -> Result<HistoryPageRecord, AppError> {
         let (class, object) = self.resolve_resource_scope(scope)?;
-        let result = collect_history_pages(page, selection, |page| match &query {
+        let result = collect_history_pages(page, selection, |page| match query {
             HistoricalQuery::Timeline(options)
             | HistoricalQuery::TimelineWithChanges { options, .. } => match object {
                 Some(object) => HistoryPageRecord::records(client_call(
@@ -277,7 +278,7 @@ impl HubuumGateway {
         })?;
         if let HistoricalQuery::TimelineWithChanges { comparison, .. } = query {
             let scope = ResourceScope::class(None, Some(class))?.with_object(None, object)?;
-            self.timeline_changes(scope, result, comparison)
+            self.timeline_changes(scope, result, *comparison)
         } else {
             Ok(result)
         }

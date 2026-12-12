@@ -214,7 +214,7 @@ mod tests {
 
     use super::*;
 
-    fn gateway(transport: &MockTransport, schema: Value) -> HubuumGateway {
+    fn gateway(transport: &MockTransport, schema: &Value) -> HubuumGateway {
         gateway_with_response(
             transport,
             json!({"active": revision(schema, false), "counts": {
@@ -242,7 +242,7 @@ mod tests {
         HubuumGateway::new(Arc::new(client))
     }
 
-    fn revision(schema: Value, validate: bool) -> Value {
+    fn revision(schema: &Value, validate: bool) -> Value {
         json!({"class_id": 9, "revision": 2, "json_schema": schema,
             "validate_schema": validate, "status": "staged", "created_at": "2026-09-16T00:00:00Z"})
     }
@@ -253,10 +253,9 @@ mod tests {
         for schema in [json!({"type":"object","required":["serial"]}), json!(false)] {
             for validate in [true, false] {
                 let transport = MockTransport::default();
-                let gateway = gateway(&transport, schema.clone());
+                let gateway = gateway(&transport, &schema);
                 transport.push_response(
-                    TransportResponse::json(StatusCode::OK, &revision(schema.clone(), validate))
-                        .unwrap(),
+                    TransportResponse::json(StatusCode::OK, &revision(&schema, validate)).unwrap(),
                 );
                 gateway
                     .schema_operation(
@@ -285,14 +284,14 @@ mod tests {
         for override_validation in [None, Some(false)] {
             let transport = MockTransport::default();
             let policy = json!({"type":"object","required":["old_field"]});
-            let mut old = revision(policy.clone(), true);
+            let mut old = revision(&policy, true);
             old["revision"] = json!(4);
             old["status"] = json!("superseded");
             let gateway = gateway_with_response(&transport, old);
             transport.push_response(
                 TransportResponse::json(
                     StatusCode::OK,
-                    &revision(policy.clone(), override_validation.unwrap_or(true)),
+                    &revision(&policy, override_validation.unwrap_or(true)),
                 )
                 .unwrap(),
             );
@@ -324,7 +323,7 @@ mod tests {
     #[test]
     fn enabling_validation_without_an_active_schema_explains_how_to_supply_one() {
         let transport = MockTransport::default();
-        let gateway = gateway(&transport, Value::Null);
+        let gateway = gateway(&transport, &Value::Null);
         let error = gateway
             .schema_operation(
                 "Hosts",

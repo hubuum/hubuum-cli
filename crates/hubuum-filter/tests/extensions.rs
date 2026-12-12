@@ -7,12 +7,12 @@ use hubuum_filter::{
 use serde_json::{json, Value};
 
 fn apply(source: &str, rows: Value) -> Value {
+    let Value::Array(rows) = rows else {
+        panic!("expected an array")
+    };
     Pipeline::parse(source)
         .unwrap()
-        .apply(OutputEnvelope::rows(
-            rows.as_array().unwrap().clone(),
-            Vec::new(),
-        ))
+        .apply(OutputEnvelope::rows(rows, Vec::new()))
         .unwrap()
         .into_value()
 }

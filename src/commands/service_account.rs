@@ -522,7 +522,7 @@ impl CliCommand for ServiceAccountTokenClone {
             .revoke_source(query.revoke.unwrap_or(false));
         let outcome = services
             .gateway()
-            .service_account_token_clone(&name, input)?;
+            .service_account_token_clone(&name, &input)?;
 
         super::render_cloned_token(tokens, &format!("service account '{name}'"), &outcome)
     }
@@ -565,7 +565,7 @@ impl CliCommand for ServiceAccountTokenRenew {
         let issued_token = services.gateway().service_account_token_renew(
             &name,
             token_id,
-            RenewTokenInput::new(query.expires_at)?,
+            RenewTokenInput::new(query.expires_at.as_deref())?,
         )?;
 
         super::render_issued_token(tokens, &format!("service account '{name}'"), &issued_token)

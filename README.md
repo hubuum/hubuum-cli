@@ -7,6 +7,10 @@ Run commands, explore interactively, or automate Hubuum from a terminal.
 CLI **v0.0.23** (2026-11-09) uses Rust client **0.21.0** and targets server
 **v0.0.22**. Hubuum is under active development before 1.0.
 
+The unreleased authentication upgrade uses client **0.22.0** and targets server
+**v0.0.25**. It requires the server's offline migration and coordinated upgrade;
+see [compatibility](COMPATIBILITY.md#unreleased-authentication-upgrade).
+
 Inspect and edit runtime configuration with `admin settings list`, `describe`,
 `show`, `set`, and `reset`. Group names, labels, field explanations, units,
 bounds, and enum-choice help come from the server. Partial edits preserve
@@ -105,3 +109,10 @@ See [schema evolution](docs/schema-evolution.md) and [task discovery](docs/tasks
 ## Documentation-only CI
 
 See [documentation maintenance](docs/documentation.md#documentation-only-ci).
+
+The `project/auth-support` branch adds SDK-owned browser/remote-browser login and
+runtime LDAP/OIDC/OAuth provider verification/activation. See
+[authentication](docs/authentication.md#authentication-project-candidate) for the
+accepted candidate pins, protected setup inputs, fresh approval, noninteractive
+behavior change, local recovery and compatibility limits. Stable/main promotion
+remains a separate reviewed milestone.

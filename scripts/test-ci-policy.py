@@ -4,6 +4,9 @@
 # CI policy tests intentionally use unittest so the classifier needs no dependencies.
 # ruff: noqa: PT009, PT027
 
+import hashlib
+import json
+import tomllib
 import importlib.util
 import re
 import subprocess  # nosec B404
@@ -21,6 +24,22 @@ if SPEC is None or SPEC.loader is None:
 sys.dont_write_bytecode = True
 policy = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(policy)
+
+
+class AuthenticationPinsTests(unittest.TestCase):
+    def test_native_client_uses_published_sdk_and_retains_shared_vectors(self):
+        source = json.loads((ROOT / "tests/fixtures/authentication/release.json").read_text())
+        manifest = tomllib.loads((ROOT / "Cargo.toml").read_text())
+        sdk = manifest["workspace"]["dependencies"]["hubuum_client"]
+        self.assertEqual(sdk["version"], "=" + source["sdk_version"])
+        server = manifest["package"]["metadata"]["hubuum"]
+        self.assertEqual(server["server-version"], source["server_version"])
+        self.assertEqual(server["server-image"], source["server_image"])
+        self.assertRegex(source["server_image"], r"@sha256:[a-f0-9]{64}$")
+        self.assertNotIn("git", sdk)
+        fixture = ROOT / "tests/fixtures/authentication/fixtures.json"
+        self.assertEqual(hashlib.sha256(fixture.read_bytes()).hexdigest(), source["source_fixture_sha256"])
+        self.assertEqual(len(json.loads(fixture.read_text())["cases"]), source["source_fixture_cases"])
 
 
 class ClassificationTests(unittest.TestCase):
@@ -44,6 +63,9 @@ class ClassificationTests(unittest.TestCase):
             "src/notes.md",
             "tests/fixture.md",
             "docs/openapi.json",
+            "docs/authentication-project-source.json",
+            "tests/fixtures/authentication/fixtures.json",
+            "tests/fixtures/authentication/release.json",
             "docs/example.py",
             "Cargo.lock",
             "package.json",

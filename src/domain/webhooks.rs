@@ -24,7 +24,7 @@ impl WebhookTarget {
 
     pub(crate) fn config(self, url_secret: WebhookUrlSecret) -> Value {
         let mut config = self.base_config();
-        config["url_secret_ref"] = Value::String(url_secret.as_str().to_string());
+        config["url_secret_ref"] = Value::String(url_secret.0);
         config
     }
 
@@ -84,10 +84,6 @@ impl WebhookUrlSecret {
             ));
         }
         Ok(Self(value))
-    }
-
-    fn as_str(&self) -> &str {
-        &self.0
     }
 }
 

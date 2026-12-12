@@ -81,11 +81,11 @@ async fn execute_line_inner(
     }
 
     if is_help_alias(&parts) {
-        return render_help(app, session.scope(), &parts[1..]);
+        return render_help(&app, &session.scope(), &parts[1..]);
     }
 
     if let Some(path) = scope_help_path(&catalog, &session.scope(), &parts) {
-        return render_help(app, session.scope(), path);
+        return render_help(&app, &session.scope(), path);
     }
 
     if parts[0] == "exit" || parts[0] == "quit" {
@@ -139,8 +139,8 @@ async fn execute_line_inner(
     set_table_headers(table_headers(&tokens)?)?;
     if options.contains_key("help") || options.contains_key("h") {
         return render_help(
-            app.clone(),
-            resolved.scope_path.clone(),
+            &app,
+            &resolved.scope_path,
             &resolved.command_path[resolved.scope_path.len()..],
         );
     }
@@ -273,11 +273,11 @@ async fn execute_offline_line_inner(
     }
 
     if is_help_alias(&parts) {
-        return render_help_from_catalog(catalog, Vec::new(), &parts[1..]);
+        return render_help_from_catalog(catalog, &[], &parts[1..]);
     }
 
     if let Some(path) = scope_help_path(catalog, &[], &parts) {
-        return render_help_from_catalog(catalog, Vec::new(), path);
+        return render_help_from_catalog(catalog, &[], path);
     }
 
     if parts
@@ -296,7 +296,7 @@ async fn execute_offline_line_inner(
                 ..Default::default()
             });
         }
-        return render_help_from_catalog(catalog, Vec::new(), &parts[1..]);
+        return render_help_from_catalog(catalog, &[], &parts[1..]);
     }
 
     if let Ok(resolved) = catalog.resolve_command(&[], &parts) {
@@ -309,7 +309,7 @@ async fn execute_offline_line_inner(
         if options.contains_key("help") || options.contains_key("h") {
             return render_help_from_catalog(
                 catalog,
-                resolved.scope_path.clone(),
+                &resolved.scope_path,
                 &resolved.command_path[resolved.scope_path.len()..],
             );
         }
@@ -402,8 +402,8 @@ pub fn render_error(err: AppError) -> OutputSnapshot {
 }
 
 fn render_help(
-    app: Arc<AppRuntime>,
-    scope: Vec<String>,
+    app: &AppRuntime,
+    scope: &[String],
     parts: &[String],
 ) -> Result<CommandOutcome, AppError> {
     reset_output()?;
@@ -413,21 +413,21 @@ fn render_help(
 
 fn render_help_from_catalog(
     catalog: &CommandCatalog,
-    scope: Vec<String>,
+    scope: &[String],
     parts: &[String],
 ) -> Result<CommandOutcome, AppError> {
     if parts.is_empty() {
-        append_line(render_scope_help_with_aliases(catalog, &scope))?;
+        append_line(render_scope_help_with_aliases(catalog, scope))?;
     } else if parts.first().map(String::as_str) == Some("pipe") {
         append_line(catalog.render_pipe_topic_help(parts.get(1).map(String::as_str))?)?;
     } else if parts.first().map(String::as_str) == Some("shell") {
         append_line(catalog.render_shell_topic_help(parts.get(1).map(String::as_str))?)?;
     } else if parts.len() == 1 && parts[0] == "jsonpath" {
         append_line(catalog.render_jsonpath_help())?;
-    } else if let Ok(resolved) = catalog.resolve_command(&scope, parts) {
+    } else if let Ok(resolved) = catalog.resolve_command(scope, parts) {
         append_line(catalog.render_command_help(&resolved.command_path)?)?;
-    } else if let Some(_nested_scope) = catalog.resolve_scope(&scope, parts) {
-        let mut nested_path = scope.clone();
+    } else if let Some(_nested_scope) = catalog.resolve_scope(scope, parts) {
+        let mut nested_path = scope.to_vec();
         nested_path.extend_from_slice(parts);
         append_line(render_scope_help_with_aliases(catalog, &nested_path))?;
     } else if scope.is_empty() {

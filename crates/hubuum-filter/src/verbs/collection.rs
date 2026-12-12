@@ -49,7 +49,7 @@ pub(crate) fn limit_envelope(
     }
 }
 
-pub(crate) fn count_envelope(envelope: OutputEnvelope) -> Result<OutputEnvelope, PipelineError> {
+pub(crate) fn count_envelope(envelope: &OutputEnvelope) -> Result<OutputEnvelope, PipelineError> {
     if envelope.shape == OutputShape::Groups {
         return Ok(OutputEnvelope::rows(
             group_count_rows(&envelope.value),
@@ -177,7 +177,7 @@ pub(crate) fn aggregate_envelope(
     request: &AggregateRequest,
 ) -> Result<OutputEnvelope, PipelineError> {
     if request.is_global() {
-        return global_aggregate_envelope(envelope, request);
+        return global_aggregate_envelope(&envelope, request);
     }
 
     if envelope.shape != OutputShape::Groups {
@@ -230,7 +230,7 @@ pub(crate) fn aggregate_envelope(
 }
 
 fn global_aggregate_envelope(
-    envelope: OutputEnvelope,
+    envelope: &OutputEnvelope,
     request: &AggregateRequest,
 ) -> Result<OutputEnvelope, PipelineError> {
     let rows = match envelope.shape {
@@ -255,7 +255,7 @@ fn global_aggregate_envelope(
     Ok(OutputEnvelope::rows(vec![Value::Object(record)], columns))
 }
 
-pub(crate) fn collapse_groups(envelope: OutputEnvelope) -> Result<OutputEnvelope, PipelineError> {
+pub(crate) fn collapse_groups(envelope: &OutputEnvelope) -> Result<OutputEnvelope, PipelineError> {
     if envelope.shape != OutputShape::Groups {
         return Err(PipelineError::Pipe(
             "Pipe stage 'Z' requires grouped output from G".to_string(),
@@ -366,7 +366,12 @@ fn aggregate_rows(rows: &[Value], function: &AggregateFunction) -> Value {
             if values.is_empty() {
                 Value::Null
             } else {
-                number_value(values.iter().sum::<f64>() / values.len() as f64)
+                #[expect(
+                    clippy::as_conversions,
+                    reason = "the average is computed in floating point"
+                )]
+                let count = values.len() as f64;
+                number_value(values.iter().sum::<f64>() / count)
             }
         }
         AggregateFunction::Min(selector) => selected_min_max(rows, selector, false),
@@ -418,12 +423,13 @@ pub(crate) fn group_summary_row(group: &Value) -> Option<Value> {
     Some(Value::Object(object))
 }
 
-pub(crate) fn replace_group_summary(mut group: Value, summary: Value) -> Option<Value> {
-    let group = group.as_object_mut()?;
-    let summary = summary.as_object()?.clone();
+pub(crate) fn replace_group_summary(group: Value, summary: Value) -> Option<Value> {
+    let (Value::Object(mut group), Value::Object(summary)) = (group, summary) else {
+        return None;
+    };
     group.insert("groups".to_string(), Value::Object(summary));
     group.insert("aggregates".to_string(), Value::Object(Map::new()));
-    Some(Value::Object(group.clone()))
+    Some(Value::Object(group))
 }
 
 fn group_count_rows(value: &Value) -> Vec<Value> {

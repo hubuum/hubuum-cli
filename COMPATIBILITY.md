@@ -8,6 +8,30 @@ The CLI inherits this compatibility target from its client dependency and runs
 its own integration checks against the same pinned server. Command availability
 against other server versions is not guaranteed.
 
+<!-- markdownlint-disable-next-line MD033 -->
+<span id="authentication-project-candidate"></span>
+
+## Unreleased authentication upgrade
+
+The unreleased CLI uses published `hubuum_client` 0.22.0 and targets server
+v0.0.25, pinned by image digest in `Cargo.toml`. A local release build passed
+the pinned backup/restore suite and all 54 checks for LDAPS, Keycloak ID token,
+Keycloak UserInfo and synthetic OAuth against the released server.
+See [verification evidence](docs/compatibility-evidence.md#unreleased-client-0220-and-server-v0025).
+Earlier project-candidate qualification records remain historical evidence.
+Server v0.0.25 requires an offline migration and coordinated upgrade; follow its
+[upgrade and recovery instructions](https://hubuum.github.io/hubuum/v0.0.25/security_candidates/#upgrade-and-recovery).
+
+**Breaking script behavior:** password prompting requires a terminal. Supply a
+protected configured password or `--token-file` for unattended use. For browser
+login, select an advertised immutable `--auth-provider` and use `--no-browser`
+for explicit remote completion. The legacy local/LDAP scope and PAT interfaces,
+backup formats and existing session cache format remain supported.
+The new provider sessions have separate file and keychain entries. After using
+a preview build, sign in again with `--auth-provider`.
+`HUBUUM_CLI_PROFILE_DIR` provides a new optional absolute filesystem profile root;
+it does not migrate or modify the default profile.
+
 ## Compatibility matrix
 
 | CLI version | `hubuum_client` dependency | Client's Hubuum server target | Status |

@@ -173,7 +173,7 @@ macro_rules! timeline_command {
                 (None, None) => options,
             };
             let comparison = if $query.against_latest { HistoryComparison::Latest } else { HistoryComparison::Previous };
-            let result = services.gateway().historical_view(scope, HistoricalQuery::TimelineWithChanges { options, comparison }, page, PageSelection::from_all($query.all))?;
+            let result = services.gateway().historical_view(scope, &HistoricalQuery::TimelineWithChanges { options, comparison }, page, PageSelection::from_all($query.all))?;
             render_timeline_page(tokens, &result)
         });
     }
@@ -198,7 +198,7 @@ history_page_command!(ObjectNameHistory {
     if query.name.trim().is_empty() { return Err(AppError::InvalidOption("--name must not be blank".into())); }
     let options = object_options(query.sort.as_deref(), query.revision)?;
     let scope = ResourceScope::class(query.class, query.class_id)?;
-    render_page(tokens, &services.gateway().historical_view(scope, HistoricalQuery::ObjectName { name: query.name, options }, page, PageSelection::from_all(query.all))?)
+    render_page(tokens, &services.gateway().historical_view(scope, &HistoricalQuery::ObjectName { name: query.name, options }, page, PageSelection::from_all(query.all))?)
 });
 
 history_page_command!(HistoricalObjects {
@@ -212,7 +212,7 @@ history_page_command!(HistoricalObjects {
     let page = query.page()?;
     let options = object_options(query.sort.as_deref(), query.revision)?;
     let scope = ResourceScope::class(query.class, query.class_id)?;
-    render_page(tokens, &services.gateway().historical_view(scope, HistoricalQuery::Objects { at: parse_timestamp(&query.at)?, options }, page, PageSelection::from_all(query.all))?)
+    render_page(tokens, &services.gateway().historical_view(scope, &HistoricalQuery::Objects { at: parse_timestamp(&query.at)?, options }, page, PageSelection::from_all(query.all))?)
 });
 
 history_page_command!(HistoricalRelations {
@@ -232,7 +232,7 @@ history_page_command!(HistoricalRelations {
     }
     let scope = ResourceScope::class(query.class, query.class_id)?.with_object(query.name, query.object_id)?;
     let at = query.at.as_deref().map(parse_timestamp).transpose()?;
-    render_page(tokens, &services.gateway().historical_view(scope, HistoricalQuery::Relations { at, options }, page, PageSelection::from_all(query.all))?)
+    render_page(tokens, &services.gateway().historical_view(scope, &HistoricalQuery::Relations { at, options }, page, PageSelection::from_all(query.all))?)
 });
 
 #[derive(Clone, Default, CommandArgs)]

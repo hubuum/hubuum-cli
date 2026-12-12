@@ -133,7 +133,7 @@ impl CliCommand for ImportSubmit {
             tokens,
             format!("import {}", task.0.id),
             opts,
-            task,
+            &task,
         )
     }
 }
@@ -497,14 +497,14 @@ mod tests {
                     "ref": "collection",
                     "name": "Inventory",
                     "description": "",
-                    "timestamps": timestamps.clone()
+                    "timestamps": timestamps
                 }],
                 "classes": [{
                     "ref": "class-a",
                     "name": "Hosts",
                     "description": "",
                     "collection_ref": "collection",
-                    "timestamps": timestamps.clone()
+                    "timestamps": timestamps
                 }],
                 "objects": [{
                     "ref": "object-a",
@@ -512,7 +512,7 @@ mod tests {
                     "description": "",
                     "data": {},
                     "class_ref": "class-a",
-                    "timestamps": timestamps.clone()
+                    "timestamps": timestamps
                 }],
                 "class_relations": [{
                     "ref": "class-relation",
@@ -520,7 +520,7 @@ mod tests {
                     "to_class_ref": "class-a",
                     "from_max_relations": 1,
                     "to_max_relations": 2,
-                    "timestamps": timestamps.clone()
+                    "timestamps": timestamps
                 }],
                 "object_relations": [{
                     "ref": "object-relation",

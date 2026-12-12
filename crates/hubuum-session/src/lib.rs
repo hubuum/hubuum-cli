@@ -6,7 +6,9 @@ use std::io::{Error, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use hubuum_client::{ApiError, BaseUrl, SessionStore, SessionStoreGuard, StoredSession};
+use hubuum_client::{
+    ApiError, AuthenticationProviderId, BaseUrl, SessionStore, SessionStoreGuard, StoredSession,
+};
 use serde::{Deserialize, Serialize};
 use tempfile::NamedTempFile;
 
@@ -61,7 +63,13 @@ impl SessionCache {
         if options.storage == SessionStorage::None {
             return Ok(None);
         }
-        let files = SessionFileStore::open(options.directory, options.identity)?;
+        // Older CLIs only understand string scopes. Keep their cache and
+        // keychain account names byte-for-byte compatible during upgrades.
+        let directory = match &options.identity.provider {
+            Some(SessionProvider::Provider { .. }) => options.directory.join("providers"),
+            _ => options.directory,
+        };
+        let files = SessionFileStore::open(directory, options.identity)?;
         let login_lock = files.directory.join("sessions.login.lock");
         let store: Arc<dyn SessionStore> = match options.storage {
             SessionStorage::File => Arc::new(files),
@@ -91,26 +99,36 @@ pub struct LoginGuard {
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+enum SessionProvider {
+    Legacy(String),
+    Provider {
+        provider_id: AuthenticationProviderId,
+    },
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "IdentityWire")]
 pub struct SessionIdentity {
     base_url: String,
-    identity_scope: Option<String>,
+    #[serde(rename = "identity_scope")]
+    provider: Option<SessionProvider>,
     username: String,
 }
 
 #[derive(Deserialize)]
 struct IdentityWire {
     base_url: String,
-    identity_scope: Option<String>,
+    identity_scope: Option<SessionProvider>,
     username: String,
 }
 
 impl TryFrom<IdentityWire> for SessionIdentity {
     type Error = SessionError;
     fn try_from(value: IdentityWire) -> Result<Self, Self::Error> {
-        Self::new(
+        Self::validated(
             &BaseUrl::new(value.base_url)?,
-            value.identity_scope.as_deref(),
+            value.identity_scope,
             &value.username,
         )
     }
@@ -122,15 +140,43 @@ impl SessionIdentity {
         identity_scope: Option<&str>,
         username: &str,
     ) -> Result<Self, SessionError> {
+        Self::validated(
+            base_url,
+            identity_scope.map(|scope| SessionProvider::Legacy(scope.to_owned())),
+            username,
+        )
+    }
+
+    /// Bind a saved session to an immutable provider ID and a local account label.
+    ///
+    /// # Errors
+    /// Returns [`SessionError::InvalidUsername`] for a blank label.
+    pub fn for_provider(
+        base_url: &BaseUrl,
+        provider_id: AuthenticationProviderId,
+        username: &str,
+    ) -> Result<Self, SessionError> {
+        Self::validated(
+            base_url,
+            Some(SessionProvider::Provider { provider_id }),
+            username,
+        )
+    }
+
+    fn validated(
+        base_url: &BaseUrl,
+        provider: Option<SessionProvider>,
+        username: &str,
+    ) -> Result<Self, SessionError> {
         if username.trim().is_empty() {
             return Err(SessionError::InvalidUsername);
         }
-        if identity_scope.is_some_and(|scope| scope.trim().is_empty()) {
+        if matches!(&provider, Some(SessionProvider::Legacy(scope)) if scope.trim().is_empty()) {
             return Err(SessionError::InvalidIdentityScope);
         }
         Ok(Self {
             base_url: base_url.as_str().to_owned(),
-            identity_scope: identity_scope.map(str::to_owned),
+            provider,
             username: username.to_owned(),
         })
     }
@@ -362,6 +408,39 @@ mod tests {
         let restored: SessionIdentity =
             serde_json::from_value(serde_json::to_value(&identity).unwrap()).unwrap();
         assert_eq!(identity, restored);
+    }
+
+    #[test]
+    fn provider_ids_and_identical_legacy_scopes_never_share_sessions() {
+        let directory = tempdir().unwrap();
+        let base = BaseUrl::new("https://example.invalid").unwrap();
+        for id in ["local", "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa"] {
+            let legacy = SessionIdentity::new(&base, Some(id), "alice").unwrap();
+            let provider = SessionIdentity::for_provider(
+                &base,
+                AuthenticationProviderId::new(id).unwrap(),
+                "alice",
+            )
+            .unwrap();
+            assert_ne!(provider, legacy);
+            assert_eq!(
+                serde_json::to_value(&legacy).unwrap(),
+                json!({"base_url":base.as_str(),"identity_scope":id,"username":"alice"})
+            );
+            let open = |identity| {
+                SessionCache::open(SessionOptions::new(directory.path(), identity))
+                    .unwrap()
+                    .unwrap()
+                    .store()
+            };
+            let legacy = open(legacy);
+            let provider = open(provider);
+            legacy.lock().unwrap().save(Some(&session())).unwrap();
+            assert!(provider.lock().unwrap().load().unwrap().is_none());
+            provider.lock().unwrap().save(Some(&session())).unwrap();
+            legacy.lock().unwrap().save(None).unwrap();
+            assert!(provider.lock().unwrap().load().unwrap().is_some());
+        }
     }
 
     #[test]

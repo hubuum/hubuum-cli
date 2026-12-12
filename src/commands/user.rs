@@ -678,7 +678,7 @@ impl CliCommand for UserTokenClone {
             .description(query.description)
             .expires_at(query.expires_at)
             .revoke_source(query.revoke.unwrap_or(false));
-        let outcome = services.gateway().user_token_clone(&username, input)?;
+        let outcome = services.gateway().user_token_clone(&username, &input)?;
 
         super::render_cloned_token(tokens, &format!("user '{username}'"), &outcome)
     }
@@ -721,7 +721,7 @@ impl CliCommand for UserTokenRenew {
         let issued_token = services.gateway().user_token_renew(
             &username,
             token_id,
-            RenewTokenInput::new(query.expires_at)?,
+            RenewTokenInput::new(query.expires_at.as_deref())?,
         )?;
 
         super::render_issued_token(tokens, &format!("user '{username}'"), &issued_token)

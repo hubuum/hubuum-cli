@@ -1,0 +1,15 @@
+{
+  "server_version": "0.0.25",
+  "server_image": "ghcr.io/hubuum/hubuum-server@sha256:914bb2feb7b3dbcb29d611b65e42c0f56e5b9a576b1f05ffe63c6d8d185d7888",
+  "accepted_server_source": "ccf4f8456f24f6136286e82cda30fddfa3981a5a",
+  "source_openapi_sha256": "4098983c0e86375a41d8c5e0f922c90e569bb7590a8ff2b5ac52a5acb93ea6f9",
+  "source_fixture_sha256": "2d5a05cab9b8dbeb9754c7dddb2397127391a0b67d7d6d29a24fa194e115888b",
+  "source_fixture_cases": 48,
+  "source_live_fixture_sha256": {
+    "tests/python/integration/__init__.py": "9b2ca0b32cc3b595848682e6ced8e87a76f93e029c434b56ec733f8edef06357",
+    "tests/python/integration/auth_transport.py": "42bf0d1d6857e25ca0bf709ec1f76a8228473bcee55f1c233ef8d082b58d9285",
+    "tests/python/integration/keycloak.py": "da0b8b91d62773bb6c2b3fb46d7d073de1da46cbb7319cdbbdbbf0cc80d30189",
+    "tests/python/integration/oauth.py": "a4437b7a482a72c489c8c9fe3c797baed8df46e42febaf2ac5c82a934f15e99c"
+  },
+  "sdk_version": "0.22.0"
+}

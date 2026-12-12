@@ -200,7 +200,7 @@ impl CliCommand for JobsWatch {
         let task = services.gateway().task(task_id)?;
         let registration = services
             .background()
-            .watch_task(task, format!("task {task_id}"))
+            .watch_task(&task, format!("task {task_id}"))
             .ok_or_else(|| {
                 AppError::CommandExecutionError(
                     "Background jobs are only available in the interactive REPL".to_string(),
