@@ -258,8 +258,9 @@ group to deployment ownership. Server authorization remains authoritative.
 These commands use the pinned Rust client's runtime-settings methods for the
 server v0.0.25 contract. Servers without discovery return
 an error; the commands never fall back to an unrevisioned write. Authentication
-provider edits still require the dedicated preflight workflow. A committed update
-does not imply every replica has applied it.
+provider edits use the [candidate workflow](authentication.md#runtime-setup-for-ldap-oidc-and-oauth).
+Verify the proposed settings with a test sign-in, then use fresh approval to
+activate them. Check each replica after committing the update.
 
 `admin query-observations show`, `enable`, and `disable` also use the discovered
 runtime-settings API. Enable/disable reads the current revision
