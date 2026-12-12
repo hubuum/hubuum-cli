@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+<!-- markdownlint-disable-next-line MD033 -->
+<span id="v0-0-24"></span>
+
+## [0.0.24] - 2026-12-12
+
+Sign in through Keycloak or GitHub from a local or remote terminal.
+Upgrade the server and workers to v0.0.25 before installing this release.
+Review unattended scripts for the password prompt change below.
+
 ### Security
 
 - Require `url` 2.5.9 or later in the 2.x series to fix a stack overflow in

@@ -2,8 +2,8 @@
 
 Hubuum CLI, `hubuum_client`, and the Hubuum server are versioned independently.
 Each CLI release pins a `hubuum_client` version; that client library declares
-and reproducibly tests its Hubuum server target. CLI v0.0.23 uses
-`hubuum_client` 0.21.0, which targets Hubuum server v0.0.22.
+and reproducibly tests its Hubuum server target. CLI v0.0.24 uses
+`hubuum_client` 0.22.0, which targets Hubuum server v0.0.25.
 The CLI inherits this compatibility target from its client dependency and runs
 its own integration checks against the same pinned server. Command availability
 against other server versions is not guaranteed.
@@ -11,13 +11,13 @@ against other server versions is not guaranteed.
 <!-- markdownlint-disable-next-line MD033 -->
 <span id="authentication-project-candidate"></span>
 
-## Unreleased authentication upgrade
+## Authentication upgrade
 
-The unreleased CLI uses published `hubuum_client` 0.22.0 and targets server
+CLI v0.0.24 uses published `hubuum_client` 0.22.0 and targets server
 v0.0.25, pinned by image digest in `Cargo.toml`. A local release build passed
 the pinned backup/restore suite and all 54 checks for LDAPS, Keycloak ID token,
 Keycloak UserInfo and synthetic OAuth against the released server.
-See [verification evidence](docs/compatibility-evidence.md#unreleased-client-0220-and-server-v0025).
+See [verification evidence](docs/compatibility-evidence.md#cli-v0024).
 Earlier project-candidate qualification records remain historical evidence.
 Server v0.0.25 requires an offline migration and coordinated upgrade; follow its
 [upgrade and recovery instructions](https://hubuum.github.io/hubuum/v0.0.25/security_candidates/#upgrade-and-recovery).
@@ -36,6 +36,7 @@ it does not migrate or modify the default profile.
 
 | CLI version | `hubuum_client` dependency | Client's Hubuum server target | Status |
 | --- | --- | --- | --- |
+| 0.0.24 | 0.22.0 | 0.0.25 | Browser and remote login, provider administration, fresh approvals and manual membership by ID |
 | 0.0.23 | 0.21.0 | 0.0.22 | Published SDK and immutable server verified on 2026-11-09; runtime discovery, revision conflicts, delegated integrations, and complete restore workflows passed |
 | 0.0.22 | 0.20.0 | 0.0.21 | Published SDK and immutable server verified on 2026-10-26; complete discovery, suggestion, and restore workflows passed |
 | 0.0.21 | 0.19.0 | 0.0.20 | Flexible history times, timeline comparisons, and clearer detail rendering |

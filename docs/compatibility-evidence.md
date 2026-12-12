@@ -1,6 +1,10 @@
 # Compatibility evidence and history
 
-## Unreleased: client 0.22.0 and server v0.0.25
+## CLI v0.0.24
+
+The [reviewed CLI revision](https://github.com/hubuum/hubuum-cli/pull/172)
+pins Rust client 0.22.0 and server v0.0.25. The [promotion record](https://github.com/hubuum/hubuum/issues/582)
+identifies the accepted candidate and the checks run on the merged source.
 
 On 2026-12-12, a local macOS ARM64 release build passed **54/54** provider
 checks against the published Hubuum server image
@@ -44,8 +48,8 @@ done
 
 Hubuum CLI, `hubuum_client`, and the Hubuum server are versioned independently.
 Each CLI release pins a `hubuum_client` version; that client library declares
-and reproducibly tests its Hubuum server target. CLI v0.0.23 uses
-`hubuum_client` 0.21.0, which targets Hubuum server v0.0.22.
+and reproducibly tests its Hubuum server target. CLI v0.0.24 uses
+`hubuum_client` 0.22.0, which targets Hubuum server v0.0.25.
 The CLI inherits this compatibility target from its client dependency and runs
 its own integration checks against the same pinned server. Command availability
 against other server versions is not guaranteed.
@@ -81,16 +85,15 @@ wrapper/schema validation and the pinned documentation build passed. Platform
 keychain behavior, final CI and immutable candidate acceptance are retained in
 [PR #167](https://github.com/hubuum/hubuum-cli/pull/167).
 
-The published version matrix below is historical release evidence. The project
-Git SDK pin does not change the declared stable server target. Real native
-GitHub and the full web/client security matrix remain gates in server #581;
-main/stable promotion requires a separate reviewed milestone integration.
-See [project compatibility and migration](../COMPATIBILITY.md#authentication-project-candidate).
+The [native GitHub sign-ins](https://github.com/hubuum/hubuum/issues/581#issuecomment-7063706082)
+were verified on the candidates recorded there. The provider matrix above
+used synthetic OAuth. See [compatibility and migration](../COMPATIBILITY.md#authentication-upgrade).
 
 ## Compatibility matrix
 
 | CLI version | `hubuum_client` dependency | Client's Hubuum server target | Status |
 | --- | --- | --- | --- |
+| 0.0.24 | 0.22.0 | 0.0.25 | Browser and remote login, provider administration, fresh approvals and manual membership by ID |
 | 0.0.23 | 0.21.0 | 0.0.22 | Published SDK and immutable server verified on 2026-11-09; runtime discovery, revision conflicts, delegated integrations, and complete restore workflows passed |
 | 0.0.22 | 0.20.0 | 0.0.21 | Published SDK and immutable server verified on 2026-10-26; complete discovery, suggestion, and restore workflows passed |
 | 0.0.21 | 0.19.0 | 0.0.20 | Flexible history times, timeline comparisons, and clearer detail rendering |

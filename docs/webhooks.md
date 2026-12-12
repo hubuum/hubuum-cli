@@ -1,6 +1,6 @@
 # Webhook setup
 
-CLI v0.0.23 uses `hubuum_client` 0.21.0, which targets Hubuum server v0.0.22.
+CLI v0.0.24 uses `hubuum_client` 0.22.0, which targets Hubuum server v0.0.25.
 Use `--kind webhook --config` for any receiver that accepts HTTPS JSON POSTs.
 The `--target slack|mattermost|discord` presets are shortcuts for this same
 generic sink. They generate the configuration and delivery policy described

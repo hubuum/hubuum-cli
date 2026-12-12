@@ -67,7 +67,7 @@ For the server migration and pinned verification evidence, see
 
 ## Auth project browser approval
 
-On `project/auth-support`, `--auth-provider PROVIDER_ID` selects the generic
+Use `--auth-provider PROVIDER_ID` to select the
 server-owned interaction for fresh approvals. Use `--no-browser` explicitly for
 remote/noninteractive completion; polling instructions go to stderr. An explicit
 `--approval-password-file` still selects the protected password workflow. The
