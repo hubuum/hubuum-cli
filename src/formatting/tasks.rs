@@ -2,6 +2,15 @@ use crate::domain::{TaskEventRecord, TaskQueueStateRecord, TaskRecord};
 
 use super::{core::display_or_empty, DetailRenderable, TableRenderable};
 
+fn total_items(record: &TaskRecord) -> String {
+    let progress = &record.0.progress;
+    if progress.total_items > 0 && progress.total_items >= progress.processed_items {
+        progress.total_items.to_string()
+    } else {
+        "unknown".to_string()
+    }
+}
+
 impl DetailRenderable for TaskRecord {
     fn detail_rows(&self) -> Vec<(&'static str, String)> {
         let task = &self.0;
@@ -14,7 +23,7 @@ impl DetailRenderable for TaskRecord {
             ("Created", task.created_at.to_string()),
             ("Started", display_or_empty(task.started_at.as_ref())),
             ("Finished", display_or_empty(task.finished_at.as_ref())),
-            ("Total Items", task.progress.total_items.to_string()),
+            ("Total Items", total_items(self)),
             ("Processed", task.progress.processed_items.to_string()),
             ("Succeeded", task.progress.success_items.to_string()),
             ("Failed", task.progress.failed_items.to_string()),
@@ -84,6 +93,33 @@ impl DetailRenderable for TaskRecord {
         }
 
         if let Some(details) = &task.details {
+            let output = details
+                .export
+                .as_ref()
+                .map(|d| {
+                    (
+                        d.output_available,
+                        d.output_expired,
+                        d.output_expires_at.as_ref(),
+                    )
+                })
+                .or_else(|| {
+                    details.backup.as_ref().map(|d| {
+                        (
+                            d.output_available,
+                            d.output_expired,
+                            d.output_expires_at.as_ref(),
+                        )
+                    })
+                });
+            if let Some((available, expired, deadline)) = output {
+                rows.extend([
+                    ("Output Available", available.to_string()),
+                    ("Output Expired", expired.to_string()),
+                    ("Output Expires", display_or_empty(deadline)),
+                ]);
+            }
+
             if let Some(retained) = details
                 .import_details
                 .as_ref()
@@ -235,10 +271,7 @@ impl TableRenderable for TaskRecord {
 
     fn row(&self) -> Vec<String> {
         let task = &self.0;
-        let progress = format!(
-            "{}/{}",
-            task.progress.processed_items, task.progress.total_items
-        );
+        let progress = format!("{}/{}", task.progress.processed_items, total_items(self));
         vec![
             task.id.to_string(),
             task.kind.to_string(),
@@ -273,9 +306,8 @@ mod tests {
 
     use super::{DetailRenderable, TaskRecord};
 
-    #[test]
-    fn export_task_details_include_stage_timings() {
-        let task = TaskRecord(
+    fn export_task() -> TaskRecord {
+        TaskRecord(
             from_value::<TaskResponse>(json!({
                 "id": 5,
                 "kind": "export",
@@ -296,6 +328,7 @@ mod tests {
                         "output_url": "/api/v1/exports/5/output",
                         "output_available": true,
                         "output_expired": false,
+                        "output_expires_at": "2026-08-06T12:00:00Z",
                         "total_duration_ms": 12,
                         "query_duration_ms": 3,
                         "hydration_duration_ms": 4,
@@ -304,9 +337,31 @@ mod tests {
                 }
             }))
             .expect("task fixture should deserialize"),
-        );
+        )
+    }
 
-        let rows = task.detail_rows();
+    #[test]
+    fn running_task_without_estimate_shows_unknown_total() {
+        let mut task = export_task();
+        task.0.progress.total_items = 0;
+        assert!(task
+            .detail_rows()
+            .contains(&("Total Items", "unknown".into())));
+    }
+
+    #[test]
+    fn export_output_availability_is_separate_from_execution() {
+        let rows = export_task().detail_rows();
+        assert!(rows.contains(&("Output Available", "true".into())));
+        assert!(rows.contains(&("Output Expired", "false".into())));
+        assert!(rows
+            .iter()
+            .any(|(label, value)| *label == "Output Expires" && value.contains("2026-08-06")));
+    }
+
+    #[test]
+    fn export_task_details_include_stage_timings() {
+        let rows = export_task().detail_rows();
         assert!(rows.contains(&("Total Duration (ms)", "12".to_string())));
         assert!(rows.contains(&("Query Duration (ms)", "3".to_string())));
         assert!(rows.contains(&("Hydration Duration (ms)", "4".to_string())));

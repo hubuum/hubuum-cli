@@ -3,7 +3,7 @@ name: Documentation
 on:
   pull_request:
   push:
-    branches: [main, project/auth-support]
+    branches: [main, project/auth-support, project/workload-lifecycle]
   release:
     types: [published]
   workflow_run:

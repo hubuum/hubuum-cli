@@ -56,8 +56,8 @@ impl BackupArtifact {
         })
     }
 
-    pub fn json_pretty(&self) -> Result<String, AppError> {
-        Ok(to_string_pretty(&self.document)?)
+    pub fn write_json(&self, writer: impl std::io::Write) -> Result<(), AppError> {
+        Ok(serde_json::to_writer_pretty(writer, &self.document)?)
     }
 
     pub fn summary(&self) -> &BackupSummary {
@@ -275,7 +275,9 @@ mod tests {
                 .unwrap();
         let instant = document.created_at.clone();
         let artifact = BackupArtifact::from_document(document).unwrap();
-        let saved = artifact.json_pretty().unwrap();
+        let mut bytes = Vec::new();
+        artifact.write_json(&mut bytes).unwrap();
+        let saved = String::from_utf8(bytes).unwrap();
         assert!(saved.contains("2026-09-09T13:02:03.456789+00:00"));
         let staged = BackupArtifact::parse_document(&saved).unwrap();
         assert_eq!(staged.created_at, instant);
@@ -309,11 +311,12 @@ mod tests {
             }
             let document = BackupArtifact::parse_document(&value.to_string()).unwrap();
             assert!(document.has_supported_version());
-            let saved = BackupArtifact::from_document(document)
+            let mut saved = Vec::new();
+            BackupArtifact::from_document(document)
                 .unwrap()
-                .json_pretty()
+                .write_json(&mut saved)
                 .unwrap();
-            let restored: Value = from_str(&saved).unwrap();
+            let restored: Value = serde_json::from_slice(&saved).unwrap();
             assert_eq!(restored["backup_version"], version);
             assert_eq!(restored["state"], value["state"]);
         }

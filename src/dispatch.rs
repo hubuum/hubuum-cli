@@ -351,6 +351,22 @@ pub fn apply_output_state(session: &SharedReplState, output: &OutputSnapshot) {
     session.set_next_page_command(output.next_page_command.clone());
 }
 
+// Keep the general HTTP fallback for unfamiliar errors. Only known status and
+// reason pairs carry enough information to give submission advice.
+fn submission_guidance(status: u16, reason: &str) -> Option<&'static str> {
+    let capacity = reason.starts_with("task_capacity_") || reason.starts_with("api_capacity_");
+    Some(match (status, reason) {
+        (409, "idempotency_key_conflict") => "This key identifies a different request. Check the original submission before starting new work.",
+        (409, "idempotency_key_reserved") => "This submission key is reserved. No new work was created.",
+        (410, "task_details_expired") => "The server recognized the submission but its details expired. No new work was created.",
+        (413 | 422, _) if capacity => "Reduce the request scope before retrying.",
+        (503, _) if capacity && (reason.ends_with("_reconciliation_required") || reason.ends_with("_identity_unavailable")) =>
+            "Wait for recovery. Contact an administrator if this persists.",
+        (429, _) if capacity => "Wait for capacity. Keep the original payload and idempotency key when retrying a protected request.",
+        _ => return None,
+    })
+}
+
 pub fn render_error(err: AppError) -> OutputSnapshot {
     let json_output = diagnostics::json_output();
     reset_output().expect("reset output buffer for errors");
@@ -385,14 +401,20 @@ pub fn render_error(err: AppError) -> OutputSnapshot {
         AppError::EntityNotFound(entity) => {
             add_warning(entity).expect("warning should be added");
         }
-        AppError::ApiError(ApiError::HttpWithBody {
-            status, message, ..
-        }) => {
-            add_error(format!("API Error: Status {status} - {message}"))
-                .expect("error should be added");
-        }
         AppError::ApiError(api_error) => {
-            add_error(format!("API Error: {api_error}")).expect("error should be added");
+            let guidance = api_error.api_response().and_then(|response| {
+                submission_guidance(api_error.status()?.as_u16(), response.reason.as_deref()?)
+            });
+            let message = match (&api_error, guidance) {
+                (
+                    ApiError::HttpWithBody {
+                        status, message, ..
+                    },
+                    hint,
+                ) => format!("API Error: Status {status} - {}", hint.unwrap_or(message)),
+                _ => format!("API Error: {api_error}"),
+            };
+            add_error(message).expect("error should be added");
         }
         other => {
             add_error(other).expect("error should be added");
@@ -821,6 +843,54 @@ mod tests {
 
         apply_output_state(&session, &OutputSnapshot::default());
         assert!(session.next_page_command().is_none());
+    }
+
+    #[test]
+    fn task_wait_resolves_in_the_repl_task_scope() {
+        let catalog = build_command_catalog();
+        let line = "wait --id 42 --timeout 0 --poll-interval 2";
+        let parts = invocation_parts(line).unwrap();
+        let resolved = catalog.resolve_command(&["task".into()], &parts).unwrap();
+        let tokens = tokenizer_for_resolved(line, &resolved).unwrap();
+        let options = tokens.get_options();
+        assert_eq!(options["id"], "42");
+        assert_eq!(options["timeout"], "0");
+        assert_eq!(options["poll-interval"], "2");
+    }
+
+    #[test]
+    fn submission_fixtures_classify_only_matching_reason_and_status() {
+        let fixtures: serde_json::Value = serde_json::from_str(include_str!(
+            "../tests/fixtures/task_submission_outcomes.json"
+        ))
+        .unwrap();
+        for (case, phrase) in [
+            ("changed_request", "different request"),
+            ("reserved_key", "reserved"),
+            ("expired_details", "details expired"),
+        ] {
+            let response = &fixtures[case];
+            let status = u16::try_from(response["status"].as_u64().unwrap()).unwrap();
+            let reason = response["body"]["reason"].as_str().unwrap();
+            assert!(super::submission_guidance(status, reason)
+                .unwrap()
+                .contains(phrase));
+            assert!(super::submission_guidance(400, reason).is_none());
+        }
+    }
+
+    #[test]
+    fn admission_guidance_requires_a_capacity_reason() {
+        for (status, reason, expected) in [
+            (429, "task_capacity_jobs", "original payload"),
+            (413, "api_capacity_source_bytes", "Reduce"),
+            (503, "api_capacity_reconciliation_required", "recovery"),
+        ] {
+            assert!(super::submission_guidance(status, reason)
+                .unwrap()
+                .contains(expected));
+            assert!(super::submission_guidance(status, "other").is_none());
+        }
     }
 
     #[test]

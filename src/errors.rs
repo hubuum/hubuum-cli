@@ -3,7 +3,7 @@ use std::num::ParseIntError;
 use std::str::ParseBoolError;
 
 use config::ConfigError;
-use hubuum_client::ApiError;
+use hubuum_client::{ApiError, TaskId};
 use hubuum_filter::PipelineError as FilterPipelineError;
 use hubuum_query::QueryError;
 use hubuum_session::SessionError;
@@ -100,6 +100,13 @@ pub enum AppError {
 
     #[error("API error: {0}")]
     ApiError(#[from] ApiError),
+
+    #[error("{source}. Inspect with 'task show {task}' or resume with 'task wait {task}'.")]
+    TaskWait {
+        task: TaskId,
+        #[source]
+        source: ApiError,
+    },
 
     // A failed approval proof says nothing about the login session. Keep the
     // cause for diagnostics without routing it through REPL reauthentication.
@@ -246,7 +253,7 @@ impl AppError {
 
     pub fn api_error(&self) -> Option<&ApiError> {
         match self {
-            Self::ApiError(error) => Some(error),
+            Self::ApiError(error) | Self::TaskWait { source: error, .. } => Some(error),
             Self::UnauthorizedCommand { source, .. }
             | Self::WithWarnings { source, .. }
             | Self::ExtensionWorkflowStep { source, .. } => source.api_error(),

@@ -75,7 +75,11 @@ hubuum-cli config set --key server.max_response_body_bytes --value 268435456
 The same setting is available in TOML or through
 `HUBUUM_CLI__SERVER__MAX_RESPONSE_BODY_BYTES`. Restart an existing REPL after
 changing it, so its client uses the new limit. Backups are decoded in memory;
-allow memory for the parsed document as well as its serialized representation.
+allow memory for the response and the parsed document. The CLI pretty-prints
+the parsed JSON directly into the temporary file. Its bytes may differ from
+the downloaded representation, so a server digest for the original response
+does not validate the saved JSON. Full wire-byte verification and streaming
+from the network require the published Rust client upgrade.
 The server's restore upload-size limit also applies when staging.
 
 ## Stage and confirm

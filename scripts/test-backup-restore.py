@@ -677,6 +677,7 @@ def main():
             results = imported["ImportResults"]
             assert len(results) == 1, imported
             assert cli("task", "show", str(results[0]["task_id"]))["status"] == "succeeded", imported
+            assert cli("task", "wait", str(results[0]["task_id"]), "--timeout", "0")["status"] == "succeeded", imported
             print("PASS: bearer-only rejection; approved user/password/token/service-account operations and credential import dry run", flush=True)
 
             verify_discovery(api, cli, eventually, token, collection["id"], prefix)

@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Added
+
+- Resume a task with `task wait ID`. A local timeout or disconnect preserves
+  the task ID and the command to resume. The task view distinguishes unknown
+  totals, execution deadlines and output expiry.
+- Get retry guidance for recognized capacity and idempotency errors.
+
+### Changed
+
+- Backup saves encode directly into a private temporary file. A failed write
+  leaves the existing destination untouched.
+
 <!-- markdownlint-disable-next-line MD033 -->
 <span id="v0-0-24"></span>
 

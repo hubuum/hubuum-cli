@@ -35,3 +35,10 @@ rebuilt and requalified. No project push publishes stable packages, `main` image
 the public production documentation site. This setup gate is
 [server #572](https://github.com/hubuum/hubuum/issues/572), independent of runtime
 configuration #568.
+
+## Workload capacity and data lifecycle
+
+[Project 3](https://github.com/orgs/hubuum/projects/3) uses
+`project/workload-lifecycle` in this repository. Target that branch for project
+work. Merge independent changes from `main` into it and review the milestone in
+one integration PR to `main`. Branch builds do not change the release target.

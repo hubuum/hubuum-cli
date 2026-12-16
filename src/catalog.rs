@@ -2049,6 +2049,7 @@ mod tests {
             "task events --id",
             "task output --id",
             "task show --id",
+            "task wait --id",
             "user token activity --token-id",
             "user token clone --token-id",
             "user token renew --token-id",

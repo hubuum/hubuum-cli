@@ -1,4 +1,5 @@
 use cli_command_derive::CommandArgs;
+use hubuum_client::ApiError;
 use serde::{Deserialize, Serialize};
 
 use super::builder::{catalog_command, CommandDocs};
@@ -12,7 +13,7 @@ use crate::errors::{AppError, ReauthenticationRetry};
 use crate::formatting::OutputFormatter;
 use crate::models::OutputFormat;
 use crate::output::{append_json_line, append_line};
-use crate::services::{AppServices, ListTasksInput, TaskDiscovery, TaskLookupInput};
+use crate::services::{AppServices, ListTasksInput, TaskDiscovery, TaskLookupInput, WaitTaskInput};
 use crate::tokenizer::CommandTokenizer;
 
 pub(crate) fn register_commands(builder: &mut CommandCatalogBuilder) {
@@ -35,6 +36,19 @@ pub(crate) fn register_commands(builder: &mut CommandCatalogBuilder) {
                 TaskShow::default(),
                 CommandDocs {
                     about: Some("Show task details"),
+                    ..CommandDocs::default()
+                },
+            ),
+        )
+        .add_command(
+            &["task"],
+            catalog_command(
+                "wait",
+                TaskWait::default(),
+                CommandDocs {
+                    about: Some(
+                        "Resume waiting for a task. A local timeout leaves server work running.",
+                    ),
                     ..CommandDocs::default()
                 },
             ),
@@ -105,6 +119,50 @@ impl CliCommand for TaskShow {
         )?;
 
         render_task_record(tokens, &task)
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, CommandArgs, Default)]
+pub struct TaskWait {
+    #[option(short = "i", long = "id", help = "Task ID")]
+    pub id: Option<TaskLookupInput>,
+    #[option(
+        long = "timeout",
+        help = "Local timeout in seconds (default 300, zero checks once)"
+    )]
+    pub timeout: Option<u64>,
+    #[option(
+        long = "poll-interval",
+        help = "Seconds between checks (default 1, minimum 1)"
+    )]
+    pub poll_interval: Option<u64>,
+}
+
+impl CliCommand for TaskWait {
+    const REAUTHENTICATION_RETRY: ReauthenticationRetry = ReauthenticationRetry::Safe;
+    const EFFECTS: CommandEffects = CommandEffects::ReadOnly;
+
+    fn execute(&self, services: &AppServices, tokens: &CommandTokenizer) -> Result<(), AppError> {
+        let query = Self::parse_tokens(tokens)?;
+        let task = super::required_option_or_pos(query.id, tokens, 0, "id")?;
+        if query.poll_interval == Some(0) {
+            return Err(AppError::InvalidOption(
+                "Poll interval must be at least one second".into(),
+            ));
+        }
+        let result = services.gateway().wait_task(WaitTaskInput {
+            task,
+            timeout_secs: Some(query.timeout.unwrap_or(300)),
+            poll_interval_secs: Some(query.poll_interval.unwrap_or(1)),
+        })?;
+        if !result.0.status.is_success() {
+            return Err(ApiError::TaskUnsuccessful {
+                task_id: task.id(),
+                status: result.0.status,
+            }
+            .into());
+        }
+        render_task_record(tokens, &result)
     }
 }
 
