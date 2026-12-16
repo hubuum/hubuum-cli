@@ -160,7 +160,12 @@ impl HubuumGateway {
             op = op.poll_interval(Duration::from_secs(p));
         }
         op = op.timeout(input.timeout_secs.map(Duration::from_secs));
-        Ok(TaskRecord(client_call("tasks.wait.send", || op.send())?))
+        client_call("tasks.wait.send", || op.send())
+            .map(TaskRecord)
+            .map_err(|source| AppError::TaskWait {
+                task: input.task.id(),
+                source,
+            })
     }
 
     pub fn list_tasks(&self, input: ListTasksInput) -> Result<PagedResult<TaskRecord>, AppError> {

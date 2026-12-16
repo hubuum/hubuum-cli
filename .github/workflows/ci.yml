@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - project/auth-support
+      - project/workload-lifecycle
     tags:
       - "v*"
   pull_request:
