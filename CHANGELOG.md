@@ -7,7 +7,8 @@
 - Resume a task with `task wait ID`. A local timeout or disconnect preserves
   the task ID and the command to resume. The task view distinguishes unknown
   totals, execution deadlines and output expiry.
-- Get retry guidance for recognized capacity and idempotency errors.
+- Get retry guidance for recognized capacity and idempotency errors, including
+  exhausted work budgets and legacy submissions the server cannot verify.
 
 ### Changed
 

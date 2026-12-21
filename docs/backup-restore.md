@@ -44,6 +44,11 @@ intact for recovery with matching older binaries. Restore format 5 artifacts
 with the matching older server, then migrate and take a new backup. Changing
 `backup_version` does not convert a backup.
 
+The Project 3 server branch writes format 12. The released CLI and SDK can
+stage only formats 6 through 10. Keep the original file and use matching
+Project 3 restore tools for newer formats. A successful download alone does
+not establish that the installed restore reader supports the file.
+
 ## Create a backup
 
 ```sh

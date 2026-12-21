@@ -40,6 +40,8 @@ fn wait_for(status: &'static str) -> std::process::Output {
                     return;
                 }
                 json!({"id":42,"kind":"export","status":status,
+                       "acknowledged":false,
+                       "task_identity":"00000000-0000-4000-8000-000000000001",
                        "created_at":"2026-12-01T09:00:00Z",
                        "progress":{"processed_items":0,"total_items":0,"success_items":0,"failed_items":0},
                        "links":{"task":"/api/v1/tasks/42","events":"/api/v1/tasks/42/events"}})
@@ -95,6 +97,14 @@ fn wait_returns_the_task_record_without_fetching_the_artifact() {
 #[test]
 fn local_timeout_retains_the_task_reference() {
     let result = wait_for("running");
+    assert!(!result.status.success());
+    let error = String::from_utf8_lossy(&result.stderr);
+    assert!(error.contains("task wait 42"), "{error}");
+}
+
+#[test]
+fn waiting_is_nonterminal_even_with_an_older_sdk() {
+    let result = wait_for("waiting");
     assert!(!result.status.success());
     let error = String::from_utf8_lossy(&result.stderr);
     assert!(error.contains("task wait 42"), "{error}");

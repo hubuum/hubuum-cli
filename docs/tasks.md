@@ -72,9 +72,17 @@ as unknown in text. JSON preserves the server's counts.
 After a lost response, check for the original task. For commands that support
 a key, keep the same key and payload for a safe retry. A changed request can
 conflict with an existing key. A reserved key or recognized expired receipt
-creates no new work. A new key can start a second operation. Wait for capacity
-or recovery when advised. Reduce the request scope for size limits.
+creates no new work. A new key can start a second operation. If the server
+recognizes a legacy submission but cannot verify it, inspect the original task
+before deciding whether to start new work.
+
+Temporary capacity limits can clear as tasks finish or retained content is
+cleaned up. An exhausted cumulative work budget needs a smaller request or a
+policy change. For identity or reconciliation failures, wait for recovery.
+An unfamiliar reason falls back to the ordinary HTTP error.
 
 These commands use the released Rust client 0.22.0 and server v0.0.25.
-The extended lifecycle discovery, UUID lookup and response metadata require a
-later client release. The CLI does not make separate HTTP requests for them.
+The released SDK treats `waiting` as an unknown nonterminal status and
+continues polling. Extended discovery, UUID lookup, named waiting states and
+response metadata require a later client release. The CLI does not make separate
+HTTP requests for them.

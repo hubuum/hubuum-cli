@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use crate::diagnostics;
-use hubuum_client::ApiError;
 use hubuum_filter::{split_pipeline, statement_help, PipeStage};
 use shlex::split;
 
@@ -354,15 +353,24 @@ pub fn apply_output_state(session: &SharedReplState, output: &OutputSnapshot) {
 // Keep the general HTTP fallback for unfamiliar errors. Only known status and
 // reason pairs carry enough information to give submission advice.
 fn submission_guidance(status: u16, reason: &str) -> Option<&'static str> {
-    let capacity = reason.starts_with("task_capacity_") || reason.starts_with("api_capacity_");
     Some(match (status, reason) {
         (409, "idempotency_key_conflict") => "This key identifies a different request. Check the original submission before starting new work.",
         (409, "idempotency_key_reserved") => "This submission key is reserved. No new work was created.",
+        (409, "legacy_request_unverifiable") => "The server recognized a legacy submission but cannot verify the original request. Inspect the original task before starting new work.",
         (410, "task_details_expired") => "The server recognized the submission but its details expired. No new work was created.",
-        (413 | 422, _) if capacity => "Reduce the request scope before retrying.",
-        (503, _) if capacity && (reason.ends_with("_reconciliation_required") || reason.ends_with("_identity_unavailable")) =>
+        (413, "api_capacity_input_bytes" | "api_capacity_output_bytes" | "api_capacity_candidates" | "api_capacity_source_bytes")
+        | (422, "api_capacity_deadline_exceeded") => "Reduce the request scope before retrying.",
+        (503, "api_capacity_identity_unavailable" | "api_capacity_reconciliation_required"
+            | "task_capacity_identity_unavailable" | "task_capacity_reconciliation_required") =>
             "Wait for recovery. Contact an administrator if this persists.",
-        (429, _) if capacity => "Wait for capacity. Keep the original payload and idempotency key when retrying a protected request.",
+        (429, "task_capacity_cumulative_work") =>
+            "The task work budget is exhausted. Reduce the request or ask an administrator to change the policy.",
+        (429, "task_capacity_resident_bytes") =>
+            "Wait for retained content to be cleaned up before retrying the same request.",
+        (429, "api_capacity_deployment" | "api_capacity_principal" | "task_capacity_deployment"
+            | "task_capacity_principal" | "task_capacity_kind" | "task_capacity_principal_kind"
+            | "task_capacity_collection" | "task_capacity_internal") =>
+            "Wait for capacity. Keep the original payload and idempotency key when retrying a protected request.",
         _ => return None,
     })
 }
@@ -402,16 +410,13 @@ pub fn render_error(err: AppError) -> OutputSnapshot {
             add_warning(entity).expect("warning should be added");
         }
         AppError::ApiError(api_error) => {
-            let guidance = api_error.api_response().and_then(|response| {
-                submission_guidance(api_error.status()?.as_u16(), response.reason.as_deref()?)
-            });
-            let message = match (&api_error, guidance) {
-                (
-                    ApiError::HttpWithBody {
-                        status, message, ..
-                    },
-                    hint,
-                ) => format!("API Error: Status {status} - {}", hint.unwrap_or(message)),
+            let message = match (api_error.status(), api_error.api_message()) {
+                (Some(status), Some(message)) => {
+                    let hint = api_error.api_response().and_then(|response| {
+                        submission_guidance(status.as_u16(), response.reason.as_deref()?)
+                    });
+                    format!("API Error: Status {status} - {}", hint.unwrap_or(message))
+                }
                 _ => format!("API Error: {api_error}"),
             };
             add_error(message).expect("error should be added");
@@ -880,9 +885,13 @@ mod tests {
     }
 
     #[test]
-    fn admission_guidance_requires_a_capacity_reason() {
+    fn admission_guidance_distinguishes_work_limits_from_temporary_capacity() {
         for (status, reason, expected) in [
-            (429, "task_capacity_jobs", "original payload"),
+            (409, "legacy_request_unverifiable", "cannot verify"),
+            (429, "task_capacity_principal_kind", "original payload"),
+            (429, "task_capacity_cumulative_work", "Reduce"),
+            (429, "task_capacity_resident_bytes", "cleaned up"),
+            (422, "api_capacity_deadline_exceeded", "Reduce"),
             (413, "api_capacity_source_bytes", "Reduce"),
             (503, "api_capacity_reconciliation_required", "recovery"),
         ] {
@@ -890,6 +899,20 @@ mod tests {
                 .unwrap()
                 .contains(expected));
             assert!(super::submission_guidance(status, "other").is_none());
+        }
+    }
+
+    #[test]
+    fn unfamiliar_and_mismatched_reasons_do_not_trigger_retry_advice() {
+        for (status, reason) in [
+            (429, "task_capacity_future"),
+            (503, "api_capacity_future_identity_unavailable"),
+            (413, "task_capacity_principal"),
+            (429, "api_capacity_deadline_exceeded"),
+            (422, "api_capacity_source_bytes"),
+            (410, "legacy_request_unverifiable"),
+        ] {
+            assert_eq!(super::submission_guidance(status, reason), None);
         }
     }
 

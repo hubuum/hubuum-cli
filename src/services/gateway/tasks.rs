@@ -201,34 +201,32 @@ impl HubuumGateway {
 }
 
 fn parse_task_kind(s: &str) -> Result<TaskKind, AppError> {
-    match s.to_lowercase().as_str() {
-        "import" => Ok(TaskKind::Import),
-        "export" => Ok(TaskKind::Export),
-        "backup" => Ok(TaskKind::Backup),
-        "reindex" => Ok(TaskKind::Reindex),
-        "remote_call" | "remotecall" => Ok(TaskKind::RemoteCall),
-        "schemavalidation" | "schema_validation" => Ok(TaskKind::SchemaValidation),
-        "schemaprofiling" | "schema_profiling" => Ok(TaskKind::SchemaProfiling),
-        _ => Err(AppError::InvalidOption(format!(
-            "Invalid task kind '{}'. Valid values: import, export, backup, reindex, remotecall, schema_validation, schema_profiling",
-            s
+    let lower = s.to_ascii_lowercase();
+    let canonical = match lower.as_str() {
+        "remotecall" => "remote_call",
+        "schemavalidation" => "schema_validation",
+        "schemaprofiling" => "schema_profiling",
+        other => other,
+    };
+    match canonical.parse() {
+        Ok(TaskKind::Unknown) | Err(_) => Err(AppError::InvalidOption(format!(
+            "Invalid task kind '{s}'. Use a kind supported by the installed client, such as import, export or backup."
         ))),
+        Ok(kind) => Ok(kind),
     }
 }
 
 fn parse_task_status(s: &str) -> Result<TaskStatus, AppError> {
-    match s.to_lowercase().as_str() {
-        "queued" => Ok(TaskStatus::Queued),
-        "validating" => Ok(TaskStatus::Validating),
-        "running" => Ok(TaskStatus::Running),
-        "succeeded" => Ok(TaskStatus::Succeeded),
-        "failed" => Ok(TaskStatus::Failed),
-        "partially_succeeded" | "partiallysucceeded" => Ok(TaskStatus::PartiallySucceeded),
-        "cancelled" => Ok(TaskStatus::Cancelled),
-        _ => Err(AppError::InvalidOption(format!(
-            "Invalid task status '{}'. Valid values: queued, validating, running, succeeded, failed, partiallysucceeded, cancelled",
-            s
+    let lower = s.to_ascii_lowercase();
+    let canonical = match lower.as_str() {
+        "partiallysucceeded" => "partially_succeeded",
+        other => other,
+    };
+    match canonical.parse() {
+        Ok(TaskStatus::Unknown) | Err(_) => Err(AppError::InvalidOption(format!(
+            "Invalid task status '{s}'. Use a status supported by the installed client, such as queued, running or failed."
         ))),
+        Ok(status) => Ok(status),
     }
 }
 
@@ -364,6 +362,7 @@ mod tests {
     #[test]
     fn parse_task_kind_rejects_invalid() {
         assert!(parse_task_kind("invalid").is_err());
+        assert!(parse_task_kind("unknown").is_err());
         assert!(parse_task_kind("").is_err());
     }
 
@@ -414,6 +413,7 @@ mod tests {
     #[test]
     fn parse_task_status_rejects_invalid() {
         assert!(parse_task_status("invalid").is_err());
+        assert!(parse_task_status("unknown").is_err());
         assert!(parse_task_status("").is_err());
     }
 }

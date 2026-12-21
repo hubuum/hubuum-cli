@@ -258,6 +258,7 @@ impl RestoreWaitOptions {
 mod tests {
     use std::time::Duration;
 
+    use hubuum_client::CURRENT_BACKUP_VERSION;
     use serde_json::{from_str, json, to_value, Value};
 
     use super::{BackupArtifact, RestoreReceipt, RestoreRecord, RestoreWaitOptions};
@@ -289,14 +290,14 @@ mod tests {
         let error = BackupArtifact::parse_document(r#"{"backup_version":4}"#)
             .unwrap_err()
             .to_string();
-        assert!(error.contains("formats 6 through 10"));
+        assert!(error.contains(&format!("formats 6 through {CURRENT_BACKUP_VERSION}")));
         assert!(error.contains("compatible older server"));
         assert!(error.contains("does not convert"));
     }
 
     #[test]
     fn supported_backup_versions_preserve_notification_and_query_usage_sections() {
-        for version in [6, 7, 8, 9, 10] {
+        for version in 6..=CURRENT_BACKUP_VERSION {
             let mut value: Value =
                 from_str(include_str!("../../tests/fixtures/backup.json")).unwrap();
             value["backup_version"] = json!(version);
@@ -320,7 +321,12 @@ mod tests {
             assert_eq!(restored["backup_version"], version);
             assert_eq!(restored["state"], value["state"]);
         }
-        for version in [json!(5), json!(11), json!(null), json!("7")] {
+        for version in [
+            json!(5),
+            json!(CURRENT_BACKUP_VERSION + 1),
+            json!(null),
+            json!("7"),
+        ] {
             let error =
                 BackupArtifact::parse_document(&json!({"backup_version": version}).to_string())
                     .unwrap_err()
