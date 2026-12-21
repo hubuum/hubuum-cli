@@ -2,7 +2,7 @@ use super::OfflineExecution;
 use hubuum_client::TaskId;
 use std::fs::{read_to_string, symlink_metadata};
 use std::io::ErrorKind;
-use std::io::Write;
+use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 
 use cli_command_derive::CommandArgs;
@@ -12,7 +12,7 @@ use tempfile::NamedTempFile;
 
 use super::admin::render_structured_value;
 use super::builder::{catalog_command, CommandDocs};
-use super::task_submit::{run_task_backed, TaskSubmitOptions};
+use super::task_submit::{run_task_backed, task_poll_interval, TaskSubmitOptions};
 use super::{desired_format, option_or_pos, render_task_record, response_format, CliCommand};
 use crate::app::{build_client, request_with_server_port_fallback};
 use crate::autocomplete::{bool, file_paths};
@@ -168,9 +168,9 @@ impl CliCommand for BackupCreate {
         let artifact = services.gateway().run_backup(
             RunBackupInput::new(backup)
                 .timeout_secs(query.timeout.or(Some(300)))
-                .poll_interval_secs(query.poll_interval.or(Some(1))),
+                .poll_interval_secs(task_poll_interval(query.poll_interval.unwrap_or(1))?),
         )?;
-        destination.write(&artifact.json_pretty()?)?;
+        destination.write_with(|writer| artifact.write_json(writer))?;
         render_backup_saved(tokens, &query.file, &artifact)
     }
 }
@@ -258,7 +258,7 @@ impl CliCommand for BackupDownload {
                 .task
                 .ok_or_else(|| AppError::MissingOptions(vec!["task".to_string()]))?,
         )?;
-        destination.write(&artifact.json_pretty()?)?;
+        destination.write_with(|writer| artifact.write_json(writer))?;
         render_backup_saved(tokens, &query.file, &artifact)
     }
 }
@@ -520,8 +520,22 @@ impl SensitiveOutput {
         })
     }
 
-    fn write(mut self, contents: &str) -> Result<(), AppError> {
-        self.temporary.write_all(contents.as_bytes())?;
+    fn write(self, contents: &str) -> Result<(), AppError> {
+        self.write_with(|writer| {
+            writer.write_all(contents.as_bytes())?;
+            Ok(())
+        })
+    }
+
+    fn write_with(
+        mut self,
+        fill: impl FnOnce(&mut dyn Write) -> Result<(), AppError>,
+    ) -> Result<(), AppError> {
+        {
+            let mut writer = BufWriter::new(self.temporary.as_file_mut());
+            fill(&mut writer)?;
+            writer.flush()?;
+        }
         self.temporary.as_file().sync_all()?;
         let result = if self.force {
             self.temporary.persist(&self.path)
@@ -554,6 +568,48 @@ mod tests {
         force: bool,
     ) -> Result<(), crate::errors::AppError> {
         SensitiveOutput::new(path, force)?.write(contents)
+    }
+
+    #[test]
+    fn late_failure_discards_the_temporary_file_even_with_force() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("backup.json");
+        write(&path, "existing").unwrap();
+        let destination = SensitiveOutput::new(path.to_str().unwrap(), true).unwrap();
+        let result = destination.write_with(|sink| {
+            for _ in 0..256 {
+                sink.write_all(&[0; 8192])?;
+            }
+            Err(std::io::Error::other("verification failed").into())
+        });
+        assert!(result.is_err());
+        assert_eq!(read_to_string(path).unwrap(), "existing");
+        assert_eq!(dir.path().read_dir().unwrap().count(), 1);
+    }
+
+    #[test]
+    fn interrupted_first_write_leaves_no_destination() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("backup.json");
+        let result = SensitiveOutput::new(path.to_str().unwrap(), false)
+            .unwrap()
+            .write_with(|sink| {
+                sink.write_all(b"partial")?;
+                Err(std::io::Error::other("interrupted").into())
+            });
+        assert!(result.is_err());
+        assert_eq!(dir.path().read_dir().unwrap().count(), 0);
+    }
+
+    #[test]
+    fn successful_empty_write_is_published() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("empty");
+        SensitiveOutput::new(path.to_str().unwrap(), false)
+            .unwrap()
+            .write_with(|_| Ok(()))
+            .unwrap();
+        assert_eq!(path.metadata().unwrap().len(), 0);
     }
 
     #[test]

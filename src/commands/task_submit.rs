@@ -1,3 +1,5 @@
+use std::num::NonZeroU64;
+
 use crate::commands::response_format;
 use crate::domain::TaskRecord;
 use crate::errors::AppError;
@@ -9,26 +11,25 @@ use crate::tokenizer::CommandTokenizer;
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct TaskSubmitOptions {
-    pub wait: bool,
-    pub timeout_secs: Option<u64>,
-    pub poll_interval_secs: Option<u64>,
+    wait: bool,
+    timeout_secs: Option<u64>,
+    poll_interval_secs: Option<NonZeroU64>,
+}
+
+pub(super) fn task_poll_interval(seconds: u64) -> Result<NonZeroU64, AppError> {
+    NonZeroU64::new(seconds)
+        .ok_or_else(|| AppError::InvalidOption("--poll-interval must be at least 1 second".into()))
 }
 
 pub fn parse_task_submit_options(tokens: &CommandTokenizer) -> Result<TaskSubmitOptions, AppError> {
     let opts = tokens.get_options();
-
     let wait = opts.contains_key("wait");
-
-    let timeout_secs = if let Some(timeout_str) = opts.get("timeout") {
-        Some(timeout_str.parse::<u64>()?)
+    let timeout_secs = opts.get("timeout").map(|s| s.parse()).transpose()?;
+    let interval = opts.get("poll-interval").map(|s| s.parse()).transpose()?;
+    let poll_interval_secs = if wait {
+        interval.map(task_poll_interval).transpose()?
     } else {
-        None
-    };
-
-    let poll_interval_secs = if let Some(poll_str) = opts.get("poll-interval") {
-        Some(poll_str.parse::<u64>()?)
-    } else {
-        None
+        interval.and_then(NonZeroU64::new)
     };
 
     Ok(TaskSubmitOptions {
@@ -55,7 +56,7 @@ pub fn run_task_backed(
             timeout_secs: opts.timeout_secs,
             poll_interval_secs: opts.poll_interval_secs,
         })?;
-        let output = services.gateway().task_output(task_id)?;
+        let output = services.gateway().task_output_for(&final_task)?;
         match response_format(tokens)? {
             OutputFormat::Json => append_json_line(&output)?,
             OutputFormat::Text => {
@@ -148,7 +149,7 @@ mod tests {
             .expect("tokenization should succeed");
 
         let opts = parse_task_submit_options(&tokens).expect("parsing should succeed");
-        assert_eq!(opts.poll_interval_secs, Some(5));
+        assert_eq!(opts.poll_interval_secs, NonZeroU64::new(5));
     }
 
     #[test]
@@ -168,7 +169,7 @@ mod tests {
         let opts = parse_task_submit_options(&tokens).expect("parsing should succeed");
         assert!(opts.wait);
         assert_eq!(opts.timeout_secs, Some(30));
-        assert_eq!(opts.poll_interval_secs, Some(5));
+        assert_eq!(opts.poll_interval_secs, NonZeroU64::new(5));
     }
 
     #[test]

@@ -56,8 +56,8 @@ impl BackupArtifact {
         })
     }
 
-    pub fn json_pretty(&self) -> Result<String, AppError> {
-        Ok(to_string_pretty(&self.document)?)
+    pub fn write_json(&self, writer: impl std::io::Write) -> Result<(), AppError> {
+        Ok(serde_json::to_writer_pretty(writer, &self.document)?)
     }
 
     pub fn summary(&self) -> &BackupSummary {
@@ -258,6 +258,7 @@ impl RestoreWaitOptions {
 mod tests {
     use std::time::Duration;
 
+    use hubuum_client::CURRENT_BACKUP_VERSION;
     use serde_json::{from_str, json, to_value, Value};
 
     use super::{BackupArtifact, RestoreReceipt, RestoreRecord, RestoreWaitOptions};
@@ -275,7 +276,9 @@ mod tests {
                 .unwrap();
         let instant = document.created_at.clone();
         let artifact = BackupArtifact::from_document(document).unwrap();
-        let saved = artifact.json_pretty().unwrap();
+        let mut bytes = Vec::new();
+        artifact.write_json(&mut bytes).unwrap();
+        let saved = String::from_utf8(bytes).unwrap();
         assert!(saved.contains("2026-09-09T13:02:03.456789+00:00"));
         let staged = BackupArtifact::parse_document(&saved).unwrap();
         assert_eq!(staged.created_at, instant);
@@ -287,14 +290,14 @@ mod tests {
         let error = BackupArtifact::parse_document(r#"{"backup_version":4}"#)
             .unwrap_err()
             .to_string();
-        assert!(error.contains("formats 6 through 10"));
+        assert!(error.contains(&format!("formats 6 through {CURRENT_BACKUP_VERSION}")));
         assert!(error.contains("compatible older server"));
         assert!(error.contains("does not convert"));
     }
 
     #[test]
     fn supported_backup_versions_preserve_notification_and_query_usage_sections() {
-        for version in [6, 7, 8, 9, 10] {
+        for version in 6..=CURRENT_BACKUP_VERSION {
             let mut value: Value =
                 from_str(include_str!("../../tests/fixtures/backup.json")).unwrap();
             value["backup_version"] = json!(version);
@@ -309,15 +312,21 @@ mod tests {
             }
             let document = BackupArtifact::parse_document(&value.to_string()).unwrap();
             assert!(document.has_supported_version());
-            let saved = BackupArtifact::from_document(document)
+            let mut saved = Vec::new();
+            BackupArtifact::from_document(document)
                 .unwrap()
-                .json_pretty()
+                .write_json(&mut saved)
                 .unwrap();
-            let restored: Value = from_str(&saved).unwrap();
+            let restored: Value = serde_json::from_slice(&saved).unwrap();
             assert_eq!(restored["backup_version"], version);
             assert_eq!(restored["state"], value["state"]);
         }
-        for version in [json!(5), json!(11), json!(null), json!("7")] {
+        for version in [
+            json!(5),
+            json!(CURRENT_BACKUP_VERSION + 1),
+            json!(null),
+            json!("7"),
+        ] {
             let error =
                 BackupArtifact::parse_document(&json!({"backup_version": version}).to_string())
                     .unwrap_err()

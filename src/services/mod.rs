@@ -1,6 +1,7 @@
 mod completion;
 mod gateway;
 
+use std::num::NonZeroU64;
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
@@ -41,7 +42,7 @@ pub(crate) use gateway::{CredentialApprovalSource, ProviderCandidate, TaskDiscov
 pub struct WaitTaskInput {
     pub task: TaskLookupInput,
     pub timeout_secs: Option<u64>,
-    pub poll_interval_secs: Option<u64>,
+    pub poll_interval_secs: Option<NonZeroU64>,
 }
 
 #[derive(Clone)]

@@ -42,3 +42,58 @@ options, for supported task kinds. Output availability distinguishes retention
 state from task success; an older successful task may no longer have downloadable
 output. Discovery does not add generic output-download commands: use the existing
 export, import, backup, and schema commands for their respective artifacts.
+
+## Wait for an existing task
+
+Use the same task ID after leaving the REPL, restarting the CLI or losing a
+connection. Both the shell and the REPL use the same command.
+
+```sh
+hubuum-cli task wait 123 --timeout 300 --poll-interval 2
+hubuum-cli task wait --id 123 --timeout 0 --output json
+hubuum-cli task show 123
+```
+
+The default local timeout is 300 seconds. The default poll interval is one
+second and must be positive. A zero timeout checks once. A request in flight
+can finish after the local deadline. A timeout, disconnect or Ctrl-C stops
+local observation. Only an explicit `task cancel` requests cancellation.
+
+On success, including partial success, `task wait` prints the task record.
+Inspect the JSON status and failure counts before consuming results.
+Cancellation, failure, timeout and connection errors exit nonzero. Use
+`task show` to inspect the last known status and `task wait` to resume.
+Waiting does not fetch the output. Check availability and output expiry
+separately from the execution deadline. A zero or inconsistent total displays
+as unknown in text. JSON preserves the server's counts.
+
+## Wait while submitting
+
+With `--wait`, `export run`, `import submit` and `remote-target invoke` check
+the polling interval before submitting. Use at least one second. A zero
+`--timeout` still allows one status check.
+
+A successful or partially successful export or import uses the final task
+record to request the output directly. Failed or cancelled tasks report
+their status and exit nonzero without downloading output. You can still
+inspect an import separately with `import results`.
+
+## Protected retries
+
+After a lost response, check for the original task. For commands that support
+a key, keep the same key and payload for a safe retry. A changed request can
+conflict with an existing key. A reserved key or recognized expired receipt
+creates no new work. A new key can start a second operation. If the server
+recognizes a legacy submission but cannot verify it, inspect the original task
+before deciding whether to start new work.
+
+Temporary capacity limits can clear as tasks finish or retained content is
+cleaned up. An exhausted cumulative work budget needs a smaller request or a
+policy change. For identity or reconciliation failures, wait for recovery.
+An unfamiliar reason falls back to the ordinary HTTP error.
+
+These commands use the released Rust client 0.22.0 and server v0.0.25.
+The released SDK treats `waiting` as an unknown nonterminal status and
+continues polling. Extended discovery, UUID lookup, named waiting states and
+response metadata require a later client release. The CLI does not make separate
+HTTP requests for them.

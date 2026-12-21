@@ -3,7 +3,8 @@ use std::{fmt, str::FromStr, time::Duration};
 use serde::{Deserialize, Serialize};
 
 use hubuum_client::{
-    types::SortDirection, TaskCancelRequest, TaskCancellationReason, TaskId, TaskKind, TaskStatus,
+    types::SortDirection, ApiError, TaskCancelRequest, TaskCancellationReason, TaskId, TaskKind,
+    TaskResponse, TaskStatus,
 };
 
 use crate::diagnostics::client_call;
@@ -29,6 +30,16 @@ impl TaskLookupInput {
             return Err(AppError::InvalidOption("Task ID must be positive".into()));
         }
         Ok(Self(id))
+    }
+
+    fn checked_record(self, task: TaskResponse) -> Result<TaskRecord, AppError> {
+        if task.id != self.id() {
+            return Err(AppError::CommandExecutionError(format!(
+                "Expected task {self}, received task {}",
+                task.id
+            )));
+        }
+        Ok(TaskRecord(task))
     }
 
     pub fn id(self) -> TaskId {
@@ -114,9 +125,9 @@ impl HubuumGateway {
     }
 
     pub fn task(&self, input: TaskLookupInput) -> Result<TaskRecord, AppError> {
-        Ok(TaskRecord::from(client_call("tasks.get", || {
+        input.checked_record(client_call("tasks.get", || {
             self.client().tasks().get(input.id())
-        })?))
+        })?)
     }
 
     pub fn task_events(
@@ -134,9 +145,12 @@ impl HubuumGateway {
     }
 
     pub fn task_output(&self, input: TaskLookupInput) -> Result<TaskOutput, AppError> {
-        let task_id = input.id();
-        let task = client_call("tasks.get", || self.client().tasks().get(task_id))?;
-        Ok(match task.kind {
+        self.task_output_for(&self.task(input)?)
+    }
+
+    pub(crate) fn task_output_for(&self, task: &TaskRecord) -> Result<TaskOutput, AppError> {
+        let task_id = task.0.id;
+        Ok(match task.0.kind {
             TaskKind::Export => TaskOutput::Export(
                 client_call("exports.output", || self.client().exports().output(task_id))?.into(),
             ),
@@ -157,10 +171,22 @@ impl HubuumGateway {
     pub fn wait_task(&self, input: WaitTaskInput) -> Result<TaskRecord, AppError> {
         let mut op = self.client().tasks().wait(input.task.id());
         if let Some(p) = input.poll_interval_secs {
-            op = op.poll_interval(Duration::from_secs(p));
+            op = op.poll_interval(Duration::from_secs(p.get()));
         }
         op = op.timeout(input.timeout_secs.map(Duration::from_secs));
-        Ok(TaskRecord(client_call("tasks.wait.send", || op.send())?))
+        let task =
+            client_call("tasks.wait.send", || op.send()).map_err(|source| AppError::TaskWait {
+                task: input.task.id(),
+                source,
+            })?;
+        if !task.status.is_success() {
+            return Err(ApiError::TaskUnsuccessful {
+                task_id: input.task.id(),
+                status: task.status,
+            }
+            .into());
+        }
+        input.task.checked_record(task)
     }
 
     pub fn list_tasks(&self, input: ListTasksInput) -> Result<PagedResult<TaskRecord>, AppError> {
@@ -196,34 +222,32 @@ impl HubuumGateway {
 }
 
 fn parse_task_kind(s: &str) -> Result<TaskKind, AppError> {
-    match s.to_lowercase().as_str() {
-        "import" => Ok(TaskKind::Import),
-        "export" => Ok(TaskKind::Export),
-        "backup" => Ok(TaskKind::Backup),
-        "reindex" => Ok(TaskKind::Reindex),
-        "remote_call" | "remotecall" => Ok(TaskKind::RemoteCall),
-        "schemavalidation" | "schema_validation" => Ok(TaskKind::SchemaValidation),
-        "schemaprofiling" | "schema_profiling" => Ok(TaskKind::SchemaProfiling),
-        _ => Err(AppError::InvalidOption(format!(
-            "Invalid task kind '{}'. Valid values: import, export, backup, reindex, remotecall, schema_validation, schema_profiling",
-            s
+    let lower = s.to_ascii_lowercase();
+    let canonical = match lower.as_str() {
+        "remotecall" => "remote_call",
+        "schemavalidation" => "schema_validation",
+        "schemaprofiling" => "schema_profiling",
+        other => other,
+    };
+    match canonical.parse() {
+        Ok(TaskKind::Unknown) | Err(_) => Err(AppError::InvalidOption(format!(
+            "Invalid task kind '{s}'. Use a kind supported by the installed client, such as import, export or backup."
         ))),
+        Ok(kind) => Ok(kind),
     }
 }
 
 fn parse_task_status(s: &str) -> Result<TaskStatus, AppError> {
-    match s.to_lowercase().as_str() {
-        "queued" => Ok(TaskStatus::Queued),
-        "validating" => Ok(TaskStatus::Validating),
-        "running" => Ok(TaskStatus::Running),
-        "succeeded" => Ok(TaskStatus::Succeeded),
-        "failed" => Ok(TaskStatus::Failed),
-        "partially_succeeded" | "partiallysucceeded" => Ok(TaskStatus::PartiallySucceeded),
-        "cancelled" => Ok(TaskStatus::Cancelled),
-        _ => Err(AppError::InvalidOption(format!(
-            "Invalid task status '{}'. Valid values: queued, validating, running, succeeded, failed, partiallysucceeded, cancelled",
-            s
+    let lower = s.to_ascii_lowercase();
+    let canonical = match lower.as_str() {
+        "partiallysucceeded" => "partially_succeeded",
+        other => other,
+    };
+    match canonical.parse() {
+        Ok(TaskStatus::Unknown) | Err(_) => Err(AppError::InvalidOption(format!(
+            "Invalid task status '{s}'. Use a status supported by the installed client, such as queued, running or failed."
         ))),
+        Ok(status) => Ok(status),
     }
 }
 
@@ -359,6 +383,7 @@ mod tests {
     #[test]
     fn parse_task_kind_rejects_invalid() {
         assert!(parse_task_kind("invalid").is_err());
+        assert!(parse_task_kind("unknown").is_err());
         assert!(parse_task_kind("").is_err());
     }
 
@@ -409,6 +434,7 @@ mod tests {
     #[test]
     fn parse_task_status_rejects_invalid() {
         assert!(parse_task_status("invalid").is_err());
+        assert!(parse_task_status("unknown").is_err());
         assert!(parse_task_status("").is_err());
     }
 }

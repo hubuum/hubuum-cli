@@ -20,6 +20,7 @@ const AT: &str = "2026-10-23T00:00:00Z";
 
 mod class_fields;
 mod schema_discovery;
+mod task_submission;
 mod timeline;
 
 async fn execute(transport: &MockTransport, command: &str) -> Result<CommandOutcome, AppError> {

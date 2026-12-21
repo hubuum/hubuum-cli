@@ -44,6 +44,11 @@ intact for recovery with matching older binaries. Restore format 5 artifacts
 with the matching older server, then migrate and take a new backup. Changing
 `backup_version` does not convert a backup.
 
+The Project 3 server branch writes format 12. The released CLI and SDK can
+stage only formats 6 through 10. Keep the original file and use matching
+Project 3 restore tools for newer formats. A successful download alone does
+not establish that the installed restore reader supports the file.
+
 ## Create a backup
 
 ```sh
@@ -51,8 +56,10 @@ hubuum-cli backup create --file hubuum-backup.json
 hubuum-cli backup create --file state-only.json --include-history false
 ```
 
-Creation waits up to 300 seconds by default. Set `--timeout` and `--poll-interval`
-when needed. For task-based automation, retain the ID returned by submission:
+Creation waits up to 300 seconds by default. Use `--timeout` to set the wait
+budget and `--poll-interval` to set the interval in seconds. The interval
+must be at least one second. For task-based automation, retain the ID returned
+by submission.
 
 ```sh
 hubuum-cli backup submit --idempotency-key nightly-2026-09-09
@@ -75,7 +82,11 @@ hubuum-cli config set --key server.max_response_body_bytes --value 268435456
 The same setting is available in TOML or through
 `HUBUUM_CLI__SERVER__MAX_RESPONSE_BODY_BYTES`. Restart an existing REPL after
 changing it, so its client uses the new limit. Backups are decoded in memory;
-allow memory for the parsed document as well as its serialized representation.
+allow memory for the response and the parsed document. The CLI pretty-prints
+the parsed JSON directly into the temporary file. Its bytes may differ from
+the downloaded representation, so a server digest for the original response
+does not validate the saved JSON. Full wire-byte verification and streaming
+from the network require the published Rust client upgrade.
 The server's restore upload-size limit also applies when staging.
 
 ## Stage and confirm
