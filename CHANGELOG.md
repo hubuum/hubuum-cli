@@ -15,6 +15,14 @@
 - Backup saves encode directly into a private temporary file. A failed write
   leaves the existing destination untouched.
 
+### Fixed
+
+- Reuse the final task status when fetching results after `--wait`. Failed and
+  cancelled submissions now return a nonzero exit status without fetching
+  output. Use `import results` to inspect individual failures.
+- Reject `--poll-interval 0` before submitting work that waits for completion.
+  Use a positive interval. A zero timeout still permits one check.
+
 <!-- markdownlint-disable-next-line MD033 -->
 <span id="v0-0-24"></span>
 

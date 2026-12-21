@@ -1,8 +1,8 @@
 use cli_command_derive::CommandArgs;
-use hubuum_client::ApiError;
 use serde::{Deserialize, Serialize};
 
 use super::builder::{catalog_command, CommandDocs};
+use super::task_submit::task_poll_interval;
 use super::{
     build_list_query, desired_format, normalize_server_page_size, option_or_pos, render_list_page,
     render_task_record, response_format, CliCommand, PageSelection,
@@ -145,23 +145,11 @@ impl CliCommand for TaskWait {
     fn execute(&self, services: &AppServices, tokens: &CommandTokenizer) -> Result<(), AppError> {
         let query = Self::parse_tokens(tokens)?;
         let task = super::required_option_or_pos(query.id, tokens, 0, "id")?;
-        if query.poll_interval == Some(0) {
-            return Err(AppError::InvalidOption(
-                "Poll interval must be at least one second".into(),
-            ));
-        }
         let result = services.gateway().wait_task(WaitTaskInput {
             task,
             timeout_secs: Some(query.timeout.unwrap_or(300)),
-            poll_interval_secs: Some(query.poll_interval.unwrap_or(1)),
+            poll_interval_secs: Some(task_poll_interval(query.poll_interval.unwrap_or(1))?),
         })?;
-        if !result.0.status.is_success() {
-            return Err(ApiError::TaskUnsuccessful {
-                task_id: task.id(),
-                status: result.0.status,
-            }
-            .into());
-        }
         render_task_record(tokens, &result)
     }
 }

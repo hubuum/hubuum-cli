@@ -12,7 +12,7 @@ use tempfile::NamedTempFile;
 
 use super::admin::render_structured_value;
 use super::builder::{catalog_command, CommandDocs};
-use super::task_submit::{run_task_backed, TaskSubmitOptions};
+use super::task_submit::{run_task_backed, task_poll_interval, TaskSubmitOptions};
 use super::{desired_format, option_or_pos, render_task_record, response_format, CliCommand};
 use crate::app::{build_client, request_with_server_port_fallback};
 use crate::autocomplete::{bool, file_paths};
@@ -168,7 +168,7 @@ impl CliCommand for BackupCreate {
         let artifact = services.gateway().run_backup(
             RunBackupInput::new(backup)
                 .timeout_secs(query.timeout.or(Some(300)))
-                .poll_interval_secs(query.poll_interval.or(Some(1))),
+                .poll_interval_secs(task_poll_interval(query.poll_interval.unwrap_or(1))?),
         )?;
         destination.write_with(|writer| artifact.write_json(writer))?;
         render_backup_saved(tokens, &query.file, &artifact)

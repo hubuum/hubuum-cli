@@ -3,7 +3,8 @@ use std::{fmt, str::FromStr, time::Duration};
 use serde::{Deserialize, Serialize};
 
 use hubuum_client::{
-    types::SortDirection, TaskCancelRequest, TaskCancellationReason, TaskId, TaskKind, TaskStatus,
+    types::SortDirection, ApiError, TaskCancelRequest, TaskCancellationReason, TaskId, TaskKind,
+    TaskResponse, TaskStatus,
 };
 
 use crate::diagnostics::client_call;
@@ -29,6 +30,16 @@ impl TaskLookupInput {
             return Err(AppError::InvalidOption("Task ID must be positive".into()));
         }
         Ok(Self(id))
+    }
+
+    fn checked_record(self, task: TaskResponse) -> Result<TaskRecord, AppError> {
+        if task.id != self.id() {
+            return Err(AppError::CommandExecutionError(format!(
+                "Expected task {self}, received task {}",
+                task.id
+            )));
+        }
+        Ok(TaskRecord(task))
     }
 
     pub fn id(self) -> TaskId {
@@ -114,9 +125,9 @@ impl HubuumGateway {
     }
 
     pub fn task(&self, input: TaskLookupInput) -> Result<TaskRecord, AppError> {
-        Ok(TaskRecord::from(client_call("tasks.get", || {
+        input.checked_record(client_call("tasks.get", || {
             self.client().tasks().get(input.id())
-        })?))
+        })?)
     }
 
     pub fn task_events(
@@ -134,9 +145,12 @@ impl HubuumGateway {
     }
 
     pub fn task_output(&self, input: TaskLookupInput) -> Result<TaskOutput, AppError> {
-        let task_id = input.id();
-        let task = client_call("tasks.get", || self.client().tasks().get(task_id))?;
-        Ok(match task.kind {
+        self.task_output_for(&self.task(input)?)
+    }
+
+    pub(crate) fn task_output_for(&self, task: &TaskRecord) -> Result<TaskOutput, AppError> {
+        let task_id = task.0.id;
+        Ok(match task.0.kind {
             TaskKind::Export => TaskOutput::Export(
                 client_call("exports.output", || self.client().exports().output(task_id))?.into(),
             ),
@@ -157,15 +171,22 @@ impl HubuumGateway {
     pub fn wait_task(&self, input: WaitTaskInput) -> Result<TaskRecord, AppError> {
         let mut op = self.client().tasks().wait(input.task.id());
         if let Some(p) = input.poll_interval_secs {
-            op = op.poll_interval(Duration::from_secs(p));
+            op = op.poll_interval(Duration::from_secs(p.get()));
         }
         op = op.timeout(input.timeout_secs.map(Duration::from_secs));
-        client_call("tasks.wait.send", || op.send())
-            .map(TaskRecord)
-            .map_err(|source| AppError::TaskWait {
+        let task =
+            client_call("tasks.wait.send", || op.send()).map_err(|source| AppError::TaskWait {
                 task: input.task.id(),
                 source,
-            })
+            })?;
+        if !task.status.is_success() {
+            return Err(ApiError::TaskUnsuccessful {
+                task_id: input.task.id(),
+                status: task.status,
+            }
+            .into());
+        }
+        input.task.checked_record(task)
     }
 
     pub fn list_tasks(&self, input: ListTasksInput) -> Result<PagedResult<TaskRecord>, AppError> {

@@ -67,6 +67,17 @@ Waiting does not fetch the output. Check availability and output expiry
 separately from the execution deadline. A zero or inconsistent total displays
 as unknown in text. JSON preserves the server's counts.
 
+## Wait while submitting
+
+With `--wait`, `export run`, `import submit` and `remote-target invoke` check
+the polling interval before submitting. Use at least one second. A zero
+`--timeout` still allows one status check.
+
+A successful or partially successful export or import uses the final task
+record to request the output directly. Failed or cancelled tasks report
+their status and exit nonzero without downloading output. You can still
+inspect an import separately with `import results`.
+
 ## Protected retries
 
 After a lost response, check for the original task. For commands that support

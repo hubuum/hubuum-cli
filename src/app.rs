@@ -648,9 +648,14 @@ mod tests {
     use std::sync::Arc;
     use std::thread;
 
+    use hubuum_client::{blocking::Client, MockTransport, TransportResponse};
+    use reqwest::{header::AUTHORIZATION, Method, StatusCode};
     use tempfile::tempdir;
 
-    use super::{build_client, probe_server, try_server_configs, BearerTokenFile, ServerPorts};
+    use super::{
+        authenticate, build_client, probe_server, try_server_configs, BearerTokenFile, CachedToken,
+        ServerPorts,
+    };
     use crate::config::AppConfig;
     use crate::defaults::Defaults;
     use crate::models::Protocol;
@@ -752,6 +757,49 @@ mod tests {
 
         assert!(error.contains("HTTP 302 Found"));
         server.join().expect("health server should finish");
+    }
+
+    #[test]
+    fn token_file_validation_switches_api_version_only_on_not_found() {
+        let directory = tempdir().unwrap();
+        let path = directory.path().join("token");
+        write(&path, "fixture-token").unwrap();
+        let mut config = AppConfig::default().server;
+        config.token_file = Some(path.to_str().unwrap().into());
+
+        for status in [
+            StatusCode::OK,
+            StatusCode::NOT_FOUND,
+            StatusCode::UNAUTHORIZED,
+        ] {
+            let transport = MockTransport::default();
+            transport.push_response(TransportResponse::empty(status));
+            if status == StatusCode::NOT_FOUND {
+                transport.push_response(TransportResponse::empty(StatusCode::OK));
+            }
+            let client = Client::builder_from_url("https://example.invalid")
+                .unwrap()
+                .with_transport(Arc::new(transport.clone()))
+                .build()
+                .unwrap();
+            let result = authenticate(&client, &config, CachedToken::Allow);
+            assert_eq!(result.is_ok(), status != StatusCode::UNAUTHORIZED);
+            let requests = transport.requests();
+            for request in &requests {
+                assert_eq!(request.method, Method::GET);
+                assert_eq!(request.headers[AUTHORIZATION], "Bearer fixture-token");
+            }
+            let paths: Vec<_> = requests.iter().map(|request| request.url.path()).collect();
+            // The SDK owns route preference. A missing route must try the other
+            // version once; an invalid token must never trigger a second attempt.
+            const V0: &str = "/api/v0/auth/validate";
+            const V1: &str = "/api/v1/auth/validate";
+            if status == StatusCode::NOT_FOUND {
+                assert!(matches!(paths.as_slice(), [V0, V1] | [V1, V0]), "{paths:?}");
+            } else {
+                assert!(matches!(paths.as_slice(), [V0 | V1]), "{paths:?}");
+            }
+        }
     }
 
     #[test]
@@ -887,7 +935,10 @@ mod authentication_cache_tests {
             assert_eq!(requests.len(), usize::from(validate) + usize::from(!reuse));
             if validate {
                 assert_eq!(requests[0].method, Method::GET);
-                assert_eq!(requests[0].url.path(), "/api/v0/auth/validate");
+                assert!(matches!(
+                    requests[0].url.path(),
+                    "/api/v0/auth/validate" | "/api/v1/auth/validate"
+                ));
                 assert_eq!(requests[0].headers[AUTHORIZATION], "Bearer cached-token");
             }
             if !reuse {

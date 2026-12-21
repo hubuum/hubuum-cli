@@ -1,3 +1,4 @@
+use std::num::NonZeroU64;
 use std::time::Duration;
 
 use hubuum_client::{
@@ -60,7 +61,7 @@ impl BackupInput {
 pub struct RunBackupInput {
     backup: BackupInput,
     timeout_secs: Option<u64>,
-    poll_interval_secs: Option<u64>,
+    poll_interval_secs: NonZeroU64,
 }
 
 impl RunBackupInput {
@@ -68,7 +69,7 @@ impl RunBackupInput {
         Self {
             backup,
             timeout_secs: Some(300),
-            poll_interval_secs: Some(1),
+            poll_interval_secs: NonZeroU64::MIN,
         }
     }
 
@@ -77,7 +78,7 @@ impl RunBackupInput {
         self
     }
 
-    pub fn poll_interval_secs(mut self, poll_interval_secs: Option<u64>) -> Self {
+    pub fn poll_interval_secs(mut self, poll_interval_secs: NonZeroU64) -> Self {
         self.poll_interval_secs = poll_interval_secs;
         self
     }
@@ -112,9 +113,7 @@ impl HubuumGateway {
             operation = operation.idempotency_key(idempotency_key);
         }
         operation = operation.timeout(input.timeout_secs.map(Duration::from_secs));
-        if let Some(poll_interval_secs) = input.poll_interval_secs {
-            operation = operation.poll_interval(Duration::from_secs(poll_interval_secs));
-        }
+        operation = operation.poll_interval(Duration::from_secs(input.poll_interval_secs.get()));
         BackupArtifact::from_document(client_call("backups.run.send", || operation.send())?)
     }
 

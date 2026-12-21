@@ -56,8 +56,10 @@ hubuum-cli backup create --file hubuum-backup.json
 hubuum-cli backup create --file state-only.json --include-history false
 ```
 
-Creation waits up to 300 seconds by default. Set `--timeout` and `--poll-interval`
-when needed. For task-based automation, retain the ID returned by submission:
+Creation waits up to 300 seconds by default. Use `--timeout` to set the wait
+budget and `--poll-interval` to set the interval in seconds. The interval
+must be at least one second. For task-based automation, retain the ID returned
+by submission.
 
 ```sh
 hubuum-cli backup submit --idempotency-key nightly-2026-09-09

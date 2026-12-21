@@ -507,6 +507,7 @@ pub struct RemoteTargetInvoke {
 impl CliCommand for RemoteTargetInvoke {
     fn execute(&self, services: &AppServices, tokens: &CommandTokenizer) -> Result<(), AppError> {
         let new = Self::parse_tokens(tokens)?;
+        let opts = parse_task_submit_options(tokens)?;
         let subject = new.subject()?;
         let name = required_option_or_pos(new.name, tokens, 0, "name")?;
 
@@ -529,7 +530,6 @@ impl CliCommand for RemoteTargetInvoke {
                 .body_override(body_override),
         )?;
 
-        let opts = parse_task_submit_options(tokens)?;
         run_task_backed(
             services,
             tokens,
